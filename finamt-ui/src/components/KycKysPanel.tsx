@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { useTranslation } from "react-i18next";
 import type { Receipt } from "./Sidebar";
 import { fmt, displayName } from "./Sidebar";
+import { IconChevronDown } from "../constants/icons";
 
 // ---------------------------------------------------------------------------
 // Geocoding — Nominatim (OpenStreetMap, free, no key)
@@ -77,6 +78,7 @@ export function KycKysPanel({
 }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>("kyc");
+  const [open, setOpen] = useState(false);
   const [points, setPoints] = useState<MapPoint[]>([]);
   const [loading, setLoading] = useState(false);
   const [unmapped, setUnmapped] = useState<{ count: number; amount: number }>({ count: 0, amount: 0 });
@@ -171,6 +173,9 @@ export function KycKysPanel({
 
   // ── Geocode on tab / receipts change ────────────────────────────────────
   useEffect(() => {
+    // Nothing to geocode while the panel is collapsed (avoids Nominatim calls)
+    if (!open) return;
+
     // Wait until the DB cache is loaded before starting, to avoid redundant Nominatim calls
     const waitForCache = async () => {
       for (let i = 0; i < 50 && !dbCacheLoaded.current; i++) {
@@ -223,7 +228,7 @@ export function KycKysPanel({
 
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, receipts]);
+  }, [tab, receipts, open]);
 
   const maxAmount = Math.max(...points.map((p) => p.amount), 1);
 
@@ -235,26 +240,45 @@ export function KycKysPanel({
     }`;
 
   return (
-    <div className="bg-white border-2 border-amber-400 rounded p-4 flex flex-col gap-3">
-      {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
+    <div className="bg-white border-2 border-amber-400 rounded">
+      {/* Header — click the title area (or chevron) to collapse/expand */}
+      <div className="flex items-center justify-between flex-wrap gap-3 p-4">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex-1 min-w-0 text-left cursor-pointer"
+        >
           <h3 className="text-black text-sm font-black uppercase tracking-wider">
             {tab === "kyc" ? t("kyc.title_kyc") : t("kyc.title_kys")}
           </h3>
           <p className="text-black/60 text-[11px] font-mono mt-0.5">
             {tab === "kyc" ? t("kyc.sub_kyc") : t("kyc.sub_kys")}
           </p>
-        </div>
-        <div className="flex gap-2">
-          <button className={tabBtn("kyc")} onClick={() => setTab("kyc")}>
-            KYC — {t("kyc.tab_kyc")}
-          </button>
-          <button className={tabBtn("kys")} onClick={() => setTab("kys")}>
-            KYS — {t("kyc.tab_kys")}
+        </button>
+        <div className="flex items-center gap-2">
+          {open && (
+            <>
+              <button className={tabBtn("kyc")} onClick={() => setTab("kyc")}>
+                KYC — {t("kyc.tab_kyc")}
+              </button>
+              <button className={tabBtn("kys")} onClick={() => setTab("kys")}>
+                KYS — {t("kyc.tab_kys")}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-label={open ? "Einklappen" : "Ausklappen"}
+            className="p-1 cursor-pointer"
+          >
+            <IconChevronDown className={`w-4 h-4 text-black shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
           </button>
         </div>
       </div>
+
+      {open && (
+      <div className="px-4 pb-4 flex flex-col gap-3">
 
       {/* Map — isolation:isolate prevents Leaflet z-indices from escaping into the page stacking context */}
       <div style={{ isolation: "isolate" }}>
@@ -417,6 +441,8 @@ export function KycKysPanel({
             </div>
           </div>
         </div>
+      )}
+      </div>
       )}
     </div>
   );

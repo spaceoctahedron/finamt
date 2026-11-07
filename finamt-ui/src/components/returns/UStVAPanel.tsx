@@ -87,16 +87,19 @@ export function UStVAPanel({
 
   // ── Load existing submission for this period ───────────────────────────
   useEffect(() => {
+    setAlreadySubmittedReal(null);
     if (!subType) return;
+    let cancelled = false;
     const qs = dbPath ? `?db=${encodeURIComponent(dbPath)}` : "";
     fetch(`${apiBase}/submissions${qs}`)
       .then(r => r.ok ? r.json() : null)
       .then((d: { submissions?: Array<{ type: string; year: number; use_test?: boolean; submitted_at: string; telenummer?: string; xml_filename?: string }> } | null) => {
-        if (!d?.submissions) return;
+        if (cancelled || !d?.submissions) return;
         const existing = d.submissions.find(s => s.type === subType && s.year === year && !s.use_test);
         setAlreadySubmittedReal(existing ?? null);
       })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, [apiBase, dbPath, subType, year]);
 
   function buildBody(validateOnly: boolean) {

@@ -258,7 +258,7 @@ export default function Dashboard({ receipts, allReceipts, period, taxpayer, els
       <UStPanel allReceipts={allReceipts} period={period} apiBase={apiBase} dbPath={dbPath} taxpayer={taxpayer} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />
 
       {/* GEWERBESTEUERERKLÄRUNG */}
-      <GewStPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} />
+      <GewStPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onUpdateTaxpayer={onUpdateTaxpayer} />
 
       {/* KÖRPERSCHAFTSTEUERERKLÄRUNG */}
       <KStPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} apiBase={apiBase} dbPath={dbPath} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />

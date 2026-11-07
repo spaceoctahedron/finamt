@@ -7,6 +7,11 @@ import { type DBInfo } from "./components/DBSelector";
 import Footer from "./components/Footer";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
+const ACTIVE_DB_KEY = "finamt.activeDb";
+
+function loadStoredDb(): string | null {
+  try { return localStorage.getItem(ACTIVE_DB_KEY) || null; } catch { return null; }
+}
 
 export default function App() {
   const [receipts,  setReceipts]  = useState<Receipt[]>([]);
@@ -14,7 +19,7 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
   const [progressStep, setProgressStep] = useState<string | null>(null);
   const [error,     setError]     = useState<string | null>(null);
-  const [activeDb,  setActiveDb]  = useState<string | null>(null);
+  const [activeDb,  setActiveDb]  = useState<string | null>(loadStoredDb);
   const [period,    setPeriod]    = useState<PeriodFilter>(DEFAULT_PERIOD);
   const [taxpayer,  setTaxpayer]  = useState<TaxpayerProfile | null>(null);
   const [elsterSettings, setElsterSettings] = useState<ElsterSettings>(EMPTY_ELSTER);
@@ -40,12 +45,14 @@ export default function App() {
 
   // Reload taxpayer from project DB whenever the active DB changes
   useEffect(() => {
+    let cancelled = false;
     const qs = activeDb ? `?db=${encodeURIComponent(activeDb)}` : "";
     fetch(`${API_BASE}/taxpayer${qs}`)
       .then((r) => r.json())
-      .then((d) => setTaxpayer(d.taxpayer ?? null))
-      .catch(() => setTaxpayer(null));
+      .then((d) => { if (!cancelled) setTaxpayer(d.taxpayer ?? null); })
+      .catch(() => { if (!cancelled) setTaxpayer(null); });
     loadElsterSettings(activeDb);
+    return () => { cancelled = true; };
   }, [activeDb, loadElsterSettings]);
 
   const handleTaxpayerChange = useCallback((tp: TaxpayerProfile | null) => {
@@ -66,10 +73,12 @@ export default function App() {
 
   // All receipts from DB — filtering is client-side
   useEffect(() => {
+    let cancelled = false;
     fetch(`${API_BASE}/receipts${dbQs}`)
       .then((r) => r.json())
-      .then((d) => setReceipts(d.receipts ?? []))
-      .catch(() => setError("Could not load receipts from server."));
+      .then((d) => { if (!cancelled) setReceipts(d.receipts ?? []); })
+      .catch(() => { if (!cancelled) setError("Could not load receipts from server."); });
+    return () => { cancelled = true; };
   }, [activeDb]);
 
   // Filtered view — passed to Sidebar + Dashboard
@@ -206,9 +215,16 @@ export default function App() {
   }, []);
 
   const handleDbSelect = (db: DBInfo | null) => {
-    setActiveDb(db?.path ?? null);
+    const next = db?.path ?? null;
+    if (next === activeDb) return;   // same project: nothing to reload
+    setActiveDb(next);
+    try {
+      if (db?.path) localStorage.setItem(ACTIVE_DB_KEY, db.path);
+      else localStorage.removeItem(ACTIVE_DB_KEY);
+    } catch { /* ignore */ }
     setSelected(null);
     setReceipts([]);
+    setTaxpayer(null);
     setPeriod(DEFAULT_PERIOD);
   };
 

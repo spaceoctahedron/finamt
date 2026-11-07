@@ -79,6 +79,9 @@ export default function DBSelector({ apiBase, activeDb, onSelect }: Props) {
 
   useEffect(() => { if (open) load(); }, [open]);
 
+  // Load on mount / project change so the trigger shows the real project name
+  useEffect(() => { load(); }, [activeDb]);
+
   // Focus input when add form opens
   useEffect(() => {
     if (adding) setTimeout(() => inputRef.current?.focus(), 50);

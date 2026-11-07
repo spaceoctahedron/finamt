@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronDown, IconArrowUp, IconXml, IconClose } from "../../constants/icons";
 import type { TaxpayerProfile } from "../Sidebar";
@@ -56,14 +56,27 @@ export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPa
     ? Array.from({ length: currentYear - startYear + 1 }, (_, i) => startYear + i)
     : [];
 
-  // Load submissions whenever project/start-year changes OR a new submission was made
+  // Keep the newest year (current year) in view: scroll the grid to the right
+  // when it appears and whenever its width changes (years, UStVA frequency).
+  const gridScrollRef = useRef<HTMLDivElement>(null);
+  const gridReady = !!(startYear && ustvFreq && years.length > 0);
   useEffect(() => {
-    if (!startYear) return;
+    const el = gridScrollRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [open, gridReady, years.length, ustvFreq, dbPath]);
+
+  // Load submissions whenever project/start-year changes OR a new submission was made
+  // Drop data of the previous project immediately when switching
+  useEffect(() => { setSubmissions([]); }, [apiBase, dbPath]);
+
+  useEffect(() => {
+    let cancelled = false;
     const qs = dbPath ? `?db=${encodeURIComponent(dbPath)}` : "";
     fetch(`${apiBase}/submissions${qs}`)
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.submissions) setSubmissions(d.submissions); })
+      .then(d => { if (!cancelled && d?.submissions) setSubmissions(d.submissions); })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, [apiBase, dbPath, startYear, refreshKey]);
 
   function isSubmitted(type: string, year: number) {
@@ -236,7 +249,7 @@ export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPa
           onClick={() => executeConfirm(false)}
         >
           <div
-            className="bg-white border-2 border-amber-400 rounded p-5 w-72 flex flex-col gap-4 shadow-xl"
+            className="bg-white border-2 border-black shadow-[4px_4px_0_#000] rounded p-5 w-72 flex flex-col gap-4"
             onClick={e => e.stopPropagation()}
           >
             <p className="text-sm font-black text-black">
@@ -285,56 +298,57 @@ export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPa
 
           {/* ── Setup prompts ─────────────────────────────────────────── */}
           {(!startYear || !ustvFreq) && (
-            <div className="flex flex-wrap gap-5 items-end border border-amber-200 bg-amber-50 rounded p-3">
+          <div className="flex flex-wrap gap-x-8 gap-y-4 items-center border border-amber-200 bg-amber-50 rounded p-3">
 
-              {!startYear && (
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-black/50">
-                    {t("returns.setup_start_year_label")}
-                  </span>
-                  <div className="flex gap-2">
-                    <input
-                      type="number"
-                      value={localStart}
-                      onChange={e => setLocalStart(e.target.value)}
-                      onKeyDown={e => e.key === "Enter" && saveStartYear()}
-                      placeholder={t("returns.setup_start_year_placeholder")}
-                      min={1990}
-                      max={2100}
-                      className="border border-black/20 rounded px-2 py-1 text-xs font-mono w-24 focus:outline-none focus:border-amber-400"
-                    />
-                    <button
-                      onClick={saveStartYear}
-                      className="bg-black text-amber-400 text-xs font-black px-3 py-1 rounded hover:bg-black/80 transition-colors"
-                    >
-                      {t("returns.setup_save")}
-                    </button>
-                  </div>
-                  <p className="text-[9px] text-black/40 font-mono">
-                    {t("returns.setup_start_year_hint")}
-                  </p>
+            {!startYear && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-black uppercase tracking-wider text-black/50">
+                  {t("returns.setup_start_year_label")}
+                </span>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    value={localStart}
+                    onChange={e => setLocalStart(e.target.value)}
+                    onKeyDown={e => e.key === "Enter" && saveStartYear()}
+                    placeholder={t("returns.setup_start_year_placeholder")}
+                    min={1990}
+                    max={2100}
+                    className="border border-black/20 rounded px-2 py-1 text-xs font-mono w-24 focus:outline-none focus:border-amber-400"
+                  />
+                  <button
+                    onClick={saveStartYear}
+                    className="bg-black text-amber-400 text-xs font-black px-3 py-1 rounded hover:bg-black/80 transition-colors"
+                  >
+                    {t("returns.setup_save")}
+                  </button>
                 </div>
-              )}
+                <p className="text-[9px] text-black/40 font-mono">
+                  {t("returns.setup_start_year_hint")}
+                </p>
+              </div>
+            )}
 
-              {!ustvFreq && (
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-black/50">
-                    {t("returns.setup_ustva_freq_label")}
-                  </span>
-                  <div className="flex gap-2">
-                    {(["monthly", "quarterly"] as const).map(f => (
-                      <button
-                        key={f}
-                        onClick={() => onUpdateTaxpayer?.({ ustva_frequency: f })}
-                        className="border-2 border-amber-400 bg-white text-black text-xs font-black px-3 py-1 rounded hover:bg-amber-50 transition-colors"
-                      >
-                        {f === "monthly" ? t("returns.setup_freq_monthly") : t("returns.setup_freq_quarterly")}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+            {/* UStVA frequency: chosen here once; afterwards it is a badge in the UStVA row */}
+            {!ustvFreq && (
+            <div className="flex items-center gap-3">
+              <span className="text-[10px] font-black uppercase tracking-wider text-black/50 whitespace-nowrap">
+                {t("returns.setup_ustva_freq_label")}
+              </span>
+              <div className="flex gap-2">
+                {(["monthly", "quarterly"] as const).map(f => (
+                  <button
+                    key={f}
+                    onClick={() => onUpdateTaxpayer?.({ ustva_frequency: f })}
+                    className="border-2 border-amber-400 bg-white text-black text-xs font-black px-3 py-1 rounded hover:bg-amber-50 transition-colors"
+                  >
+                    {f === "monthly" ? t("returns.setup_freq_monthly") : t("returns.setup_freq_quarterly")}
+                  </button>
+                ))}
+              </div>
             </div>
+            )}
+          </div>
           )}
 
           {/* ── Hint when start year set but frequency missing ─────────── */}
@@ -346,11 +360,11 @@ export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPa
 
           {/* ── Main grid ─────────────────────────────────────────────── */}
           {startYear && ustvFreq && years.length > 0 && (
-            <div className="overflow-x-auto -mx-4 px-4">
+            <div ref={gridScrollRef} className="overflow-x-auto">
               <table className="border-collapse text-xs min-w-max">
                 <thead>
                   <tr>
-                    <th className="text-left text-[10px] font-black uppercase tracking-wider text-black/40 pb-2 pr-6 whitespace-nowrap">
+                    <th className="sticky left-0 z-10 bg-white shadow-[2px_0_0_0_#fef3c7] text-left text-[10px] font-black uppercase tracking-wider text-black/40 pb-2 pr-6 whitespace-nowrap">
                       {t("returns.col_return")}
                     </th>
                     {years.map(y => (
@@ -367,11 +381,16 @@ export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPa
 
                   {/* UStVA row */}
                   <tr className="border-t-2 border-amber-200">
-                    <td className="pr-6 py-2 align-middle whitespace-nowrap">
+                    <td className="sticky left-0 z-10 bg-white shadow-[2px_0_0_0_#fef3c7] pr-6 py-2 align-middle whitespace-nowrap">
                       <span className="font-black text-black">UStVA</span>
-                      <span className="text-black/40 text-[10px] ml-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateTaxpayer?.({ ustva_frequency: ustvFreq === "monthly" ? "quarterly" : "monthly" })}
+                        title={t("returns.tooltip_switch_freq")}
+                        className="ml-1.5 align-middle border border-amber-500 bg-amber-400 text-black text-[10px] font-black px-1.5 py-0.5 rounded hover:bg-amber-500 transition-colors cursor-pointer"
+                      >
                         {ustvFreq === "monthly" ? t("returns.freq_monthly") : t("returns.freq_quarterly")}
-                      </span>
+                      </button>
                       <span className="block text-[10px] text-black/30 font-normal">{t("returns.ustva_label")}</span>
                     </td>
                     {years.map(y => (
@@ -384,7 +403,7 @@ export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPa
                   {/* Annual return rows */}
                   {ANNUAL_RETURN_KEYS.map(ret => (
                     <tr key={ret.key} className="border-t border-amber-100">
-                      <td className="pr-6 py-1.5 align-middle whitespace-nowrap">
+                      <td className="sticky left-0 z-10 bg-white shadow-[2px_0_0_0_#fef3c7] pr-6 py-1.5 align-middle whitespace-nowrap">
                         <span className="font-black text-black">{ret.abbr}</span>
                         <span className="block text-[10px] text-black/30 font-normal">{t(ret.labelKey)}</span>
                       </td>

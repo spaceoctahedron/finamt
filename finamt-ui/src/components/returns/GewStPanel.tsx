@@ -23,15 +23,23 @@ export function computeGewerbeertrag(allReceipts: Receipt[], year: number): numb
   return Math.round((revenue - expenses) * 100) / 100;
 }
 
-export function GewStPanel({ allReceipts, period, taxpayer, onEditTaxpayer }: {
-  allReceipts:     Receipt[];
-  period:          PeriodFilter;
-  taxpayer?:       TaxpayerProfile | null;
-  onEditTaxpayer?: () => void;
+export function GewStPanel({ allReceipts, period, taxpayer, onUpdateTaxpayer }: {
+  allReceipts:       Receipt[];
+  period:            PeriodFilter;
+  taxpayer?:         TaxpayerProfile | null;
+  onUpdateTaxpayer?: (patch: Partial<TaxpayerProfile>) => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const hebesatz = taxpayer?.hebesatz ?? 400;
+  const [hebDraft, setHebDraft] = useState<string | null>(null);
+
+  function commitHebesatz() {
+    if (hebDraft === null) return;
+    const n = parseFloat(hebDraft.replace(",", "."));
+    setHebDraft(null);
+    if (!isNaN(n) && n >= 200 && n <= 900 && n !== taxpayer?.hebesatz) onUpdateTaxpayer?.({ hebesatz: n });
+  }
 
   const currentYear = new Date().getFullYear();
   const year = period.mode === "all" ? currentYear - 1 : period.year;
@@ -72,20 +80,30 @@ export function GewStPanel({ allReceipts, period, taxpayer, onEditTaxpayer }: {
             )}
           </div>
 
-          {/* Hebesatz display + edit link */}
+          {/* Hebesatz — editable here (only used for GewSt) */}
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-0.5">
-              <span className="text-[10px] font-bold uppercase text-black">{t("dashboard.gewst_hebesatz")}</span>
-              <span className="text-xs font-black font-mono text-black bg-amber-100 border border-amber-300 rounded px-2 py-0.5">{hebesatz} %</span>
+              <label htmlFor="gewst-hebesatz" className="text-[10px] font-bold uppercase text-black">{t("dashboard.gewst_hebesatz")}</label>
+              <div className="flex items-center gap-1">
+                <input
+                  id="gewst-hebesatz"
+                  type="number"
+                  min={200}
+                  max={900}
+                  step={5}
+                  value={hebDraft ?? String(hebesatz)}
+                  onChange={(e) => setHebDraft(e.target.value)}
+                  onBlur={commitHebesatz}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                    if (e.key === "Escape") setHebDraft(null);
+                  }}
+                  disabled={!onUpdateTaxpayer}
+                  className="w-20 text-xs font-black font-mono text-black bg-amber-100 border border-amber-300 rounded px-2 py-0.5 focus:outline-none focus:border-amber-500"
+                />
+                <span className="text-xs font-black font-mono text-black">%</span>
+              </div>
             </div>
-            {onEditTaxpayer && (
-              <button
-                onClick={onEditTaxpayer}
-                className="text-[10px] font-bold text-black underline underline-offset-2 hover:text-amber-700 transition-colors pb-0.5"
-              >
-                {t("sidebar.taxpayer_edit_btn")} →
-              </button>
-            )}
           </div>
 
           {/* Allgemeine Angaben */}
@@ -124,15 +142,25 @@ export function GewStPanel({ allReceipts, period, taxpayer, onEditTaxpayer }: {
                     [28, "gewst_verlegt",             "betriebsstaette_verlegt"],
                   ] as [number, string, keyof TaxpayerProfile][]
                 ).map(([zeile, labelKey, field]) => {
-                  const val = taxpayer?.[field];
-                  const jaOrNein = val ? "Ja" : "Nein";
+                  const val = !!taxpayer?.[field];
                   return (
                     <tr key={zeile} className="border-b border-amber-100">
                       <td className="py-1 text-black/40 text-[10px] w-8">{zeile}</td>
                       <td className="py-1 text-black/70">{t(`dashboard.${labelKey}`)}</td>
                       <td className="py-1 text-right">
-                        <span className={`font-bold ${val ? "text-amber-700" : "text-black"}`}>{jaOrNein}</span>
-                        {onEditTaxpayer && <button onClick={onEditTaxpayer} className="ml-2 text-[9px] text-black/40 underline hover:text-amber-700">✎</button>}
+                        <button
+                          type="button"
+                          disabled={!onUpdateTaxpayer}
+                          onClick={() => onUpdateTaxpayer?.({ [field]: !val })}
+                          title={val ? "Ja — klicken zum Ändern" : "Nein — klicken zum Ändern"}
+                          className={`text-xs font-black px-3 py-0.5 rounded border-2 transition-colors ${
+                            val
+                              ? "bg-amber-400 border-amber-500 text-black hover:bg-amber-500"
+                              : "bg-white border-black/20 text-black/50 hover:border-black"
+                          }`}
+                        >
+                          {val ? "Ja" : "Nein"}
+                        </button>
                       </td>
                     </tr>
                   );

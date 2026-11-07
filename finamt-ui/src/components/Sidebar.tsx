@@ -45,6 +45,7 @@ export type TaxpayerProfile = {
   hebesatz?:      number | null; // Gewerbesteuer Hebesatz (%)
   gegenstand?:    string | null;  // Gegenstand des Unternehmens (GewSt 1A Zeile 4)
   rechtsform?:    string | null;  // Rechtsform (GewSt 1A Zeile 14)
+  freiberuf_beginn?: string | null; // Beginn der freiberuflichen Tätigkeit (ISO date, Rechtsform = Freiberuflich)
   // Betriebsstätte flags — GewSt 1A Zeilen 26/27/28
   betriebsstaette_mehrere?:  boolean | null; // Z. 26 — Betriebsstätten in mehreren Gemeinden
   betriebsstaette_erstreckt?: boolean | null; // Z. 27 — erstreckt sich über mehrere Gemeinden
@@ -212,6 +213,23 @@ function matchesRecent(r: Receipt, w: RecentWindow): boolean {
 // Taxpayer data modal
 // ---------------------------------------------------------------------------
 
+/** Selectable legal forms / work types. Stored as plain strings in the profile. */
+export const RECHTSFORMEN = [
+  "Freiberuflich",
+  "GmbH",
+  "Angestellt",
+  "Einzelunternehmen",
+  "UG (haftungsbeschränkt)",
+  "GbR",
+  "OHG",
+  "KG",
+  "GmbH & Co. KG",
+  "AG",
+] as const;
+
+/** Legal forms with share capital (Stammkapital / eingezahltes Kapital). */
+const CAPITAL_FORMS: string[] = ["GmbH", "UG (haftungsbeschränkt)", "AG", "GmbH & Co. KG"];
+
 export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "", dbPath }: {
   initial:   TaxpayerProfile | null;
   onSave:    (tp: TaxpayerProfile) => void;
@@ -221,6 +239,7 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
   dbPath?:   string | null;
 }) {
   const { t } = useTranslation();
+  const [confirmClear, setConfirmClear] = useState(false);
   const [form, setForm] = useState<TaxpayerProfile>({
     name:               initial?.name               ?? "",
     vat_id:             initial?.vat_id             ?? "",
@@ -243,7 +262,6 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
     gründungsjahr: initial?.gründungsjahr != null ? String(initial.gründungsjahr) : "",
     stammkapital:  initial?.stammkapital  != null ? String(initial.stammkapital)  : "",
     eingezahlt:    initial?.eingezahlt    != null ? String(initial.eingezahlt)    : "",
-    hebesatz:      initial?.hebesatz      != null ? String(initial.hebesatz)      : "",
     starting_year: initial?.starting_year != null ? String(initial.starting_year) : "",
   });
   const [companyOpen, setCompanyOpen] = useState(false);
@@ -262,6 +280,15 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
   // Computed ELSTER fields — derived from form.tax_number + form.state
   const derivedKz  = bundeslandKzFromState(form.state);
   const derivedFa  = finanzamtNrFromSteuernummer(form.tax_number, form.state);
+
+  // Which company fields apply to the selected legal form.
+  // Nothing selected => only the generic fields are shown.
+  const rf          = form.rechtsform ?? "";
+  const isEmployee  = rf === "Angestellt";
+  const isFreelance  = rf === "Freiberuflich";
+  const hasForm     = rf !== "";
+  const isCompany   = hasForm && !isEmployee && !isFreelance;           // Gegenstand, Gründungsjahr
+  const isCapital   = CAPITAL_FORMS.includes(rf);                        // Stammkapital etc.
 
   // Load ELSTER settings on mount / project change
   useEffect(() => {
@@ -328,12 +355,16 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
       const n = parseFloat(s);
       return isNaN(n) ? null : n;
     };
+    // Freelancers enter a start date; its year drives the returns overview
+    const freelanceStart = form.freiberuf_beginn || null;
+    const freelanceYear  = isFreelance && freelanceStart ? parseInt(freelanceStart.slice(0, 4), 10) : NaN;
     onSave({
       ...form,
-      gründungsjahr:   parse(numForm.gründungsjahr),
+      freiberuf_beginn: freelanceStart,
+      gründungsjahr:   !isNaN(freelanceYear) ? freelanceYear : parse(numForm.gründungsjahr),
       stammkapital:    parse(numForm.stammkapital),
       eingezahlt:      parse(numForm.eingezahlt),
-      hebesatz:        parse(numForm.hebesatz),
+      hebesatz:        initial?.hebesatz ?? null,   // edited in the GewSt panel; preserved here
       starting_year:   parse(numForm.starting_year),
       gegenstand:      form.gegenstand || null,
       rechtsform:      form.rechtsform || null,
@@ -444,6 +475,7 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
           </button>
           {companyOpen && <>
             {/* Company logo */}
+            {hasForm && (
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-black/50 font-bold uppercase tracking-wider">
                 {t("sidebar.taxpayer_logo")}
@@ -476,61 +508,51 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
                 </button>
               )}
             </div>
+            )}
 
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] text-black/50 font-bold uppercase tracking-wider">
-                {t("sidebar.taxpayer_gegenstand")}
-              </label>
-              <input
-                type="text"
-                value={form.gegenstand ?? ""}
-                onChange={set("gegenstand")}
-                className="border border-black/20 rounded px-2 py-1 text-xs font-mono focus:outline-none focus:border-amber-400"
-                placeholder={t("sidebar.taxpayer_gegenstand")}
-              />
-            </div>
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-black/50 font-bold uppercase tracking-wider">
                 {t("sidebar.taxpayer_rechtsform")}
               </label>
-              <input
-                type="text"
+              <select
                 value={form.rechtsform ?? ""}
-                onChange={set("rechtsform")}
+                onChange={(e) => setForm((prev) => ({ ...prev, rechtsform: e.target.value }))}
+                className="border border-black/20 rounded px-2 py-1 text-xs font-mono bg-white focus:outline-none focus:border-amber-400"
+              >
+                <option value="">—</option>
+                {RECHTSFORMEN.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+            </div>
+            {isCompany && (
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] text-black/50 font-bold uppercase tracking-wider">
+                  {t("sidebar.taxpayer_gegenstand")}
+                </label>
+                <input
+                  type="text"
+                  value={form.gegenstand ?? ""}
+                  onChange={set("gegenstand")}
+                  className="border border-black/20 rounded px-2 py-1 text-xs font-mono focus:outline-none focus:border-amber-400"
+                  placeholder={t("sidebar.taxpayer_gegenstand")}
+                />
+              </div>
+            )}
+            {isFreelance && (
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] text-black/50 font-bold uppercase tracking-wider">
+                {t("sidebar.taxpayer_freiberuf_beginn")}
+              </label>
+              <input
+                type="date"
+                value={form.freiberuf_beginn ?? ""}
+                onChange={(e) => setForm((prev) => ({ ...prev, freiberuf_beginn: e.target.value || null }))}
                 className="border border-black/20 rounded px-2 py-1 text-xs font-mono focus:outline-none focus:border-amber-400"
-                placeholder="GmbH"
               />
             </div>
-            {/* Betriebsstätte flags Z.26/27/28 */}
-            <div className="flex flex-col gap-1.5 pt-1 border-t border-black/5">
-              <span className="text-[10px] text-black/40 font-bold uppercase tracking-wider">
-                {t("sidebar.taxpayer_betriebsstaette_section")}
-              </span>
-              {(
-                [
-                  ["betriebsstaette_mehrere",   "sidebar.taxpayer_bs_mehrere"],
-                  ["betriebsstaette_erstreckt", "sidebar.taxpayer_bs_erstreckt"],
-                  ["betriebsstaette_verlegt",   "sidebar.taxpayer_bs_verlegt"],
-                ] as [keyof TaxpayerProfile, string][]
-              ).map(([key, labelKey]) => (
-                <div key={key} className="flex items-center justify-between gap-2">
-                  <label className="text-[10px] text-black/50 font-bold uppercase tracking-wider flex-1 leading-tight">
-                    {t(labelKey)}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setForm((prev) => ({ ...prev, [key]: !prev[key] }))}
-                    className={`text-xs font-black px-3 py-0.5 rounded border-2 transition-colors shrink-0 ${
-                      form[key]
-                        ? "bg-amber-400 border-amber-500 text-black"
-                        : "bg-white border-black/20 text-black/50"
-                    }`}
-                  >
-                    {form[key] ? "Ja" : "Nein"}
-                  </button>
-                </div>
-              ))}
-            </div>
+            )}
+            {isCompany && (
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-black/50 font-bold uppercase tracking-wider">
                 {t("sidebar.taxpayer_gruendungsjahr")}
@@ -545,8 +567,10 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
                 max={2100}
               />
             </div>
+            )}
 
             {/* Returns tracking */}
+            {hasForm && (
             <div className="flex flex-col gap-2 pt-1 border-t border-black/5">
               <span className="text-[10px] text-black/40 font-bold uppercase tracking-wider">Steuererklärungen</span>
               <div className="flex flex-col gap-1">
@@ -563,27 +587,10 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
                   max={2100}
                 />
               </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-[10px] text-black/50 font-bold uppercase tracking-wider">UStVA-Rhythmus</label>
-                <div className="flex gap-2">
-                  {(["monthly", "quarterly"] as const).map(f => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setForm(prev => ({ ...prev, ustva_frequency: prev.ustva_frequency === f ? null : f }))}
-                      className={`text-xs font-black px-3 py-0.5 rounded border-2 transition-colors ${
-                        form.ustva_frequency === f
-                          ? "bg-amber-400 border-amber-500 text-black"
-                          : "bg-white border-black/20 text-black/50"
-                      }`}
-                    >
-                      {f === "monthly" ? "Monatlich" : "Vierteljährlich"}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
+            )}
 
+            {isCapital && (<>
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-black/50 font-bold uppercase tracking-wider">
                 {t("sidebar.taxpayer_stammkapital_field")}
@@ -612,21 +619,7 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
                 step={0.01}
               />
             </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] text-black/50 font-bold uppercase tracking-wider">
-                {t("sidebar.taxpayer_hebesatz_field")}
-              </label>
-              <input
-                type="number"
-                value={numForm.hebesatz}
-                onChange={setNum("hebesatz")}
-                className="border border-black/20 rounded px-2 py-1 text-xs font-mono focus:outline-none focus:border-amber-400"
-                placeholder="400"
-                min={200}
-                max={900}
-                step={50}
-              />
-            </div>
+            </>)}
           </>}
         </div>
 
@@ -763,6 +756,26 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
           )}
         </div>
 
+        {confirmClear && (
+          <div className="mt-1 bg-white border-2 border-black shadow-[4px_4px_0_#000] rounded p-3 flex flex-col gap-3">
+            <p className="text-xs font-black text-black">{t("sidebar.taxpayer_clear_confirm")}</p>
+            <div className="flex gap-2 justify-end">
+              <button
+                onClick={() => setConfirmClear(false)}
+                className="px-3 py-1.5 text-xs font-black rounded border-2 border-black bg-white text-black hover:bg-amber-50 transition-colors"
+              >
+                {t("sidebar.taxpayer_clear_cancel")}
+              </button>
+              <button
+                onClick={() => { setConfirmClear(false); onClear(); }}
+                className="px-3 py-1.5 text-xs font-black rounded border-2 border-red-700 bg-red-700 text-white hover:bg-red-800 transition-colors"
+              >
+                {t("sidebar.taxpayer_clear_yes")}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="flex gap-2 mt-1">
           <button
             onClick={handleSave}
@@ -772,7 +785,7 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
           </button>
           {initial && (
             <button
-              onClick={onClear}
+              onClick={() => setConfirmClear(true)}
               className="bg-red-500 text-white hover:bg-red-600 text-xs font-bold py-1.5 px-3 rounded transition-colors"
             >
               {t("sidebar.taxpayer_clear")}
