@@ -34,6 +34,9 @@ type Props = {
   apiBase?:           string;
   dbPath?:            string | null;
   refreshKey?:        number;
+  /** Hidden returns the user opted to show (keys of FREELANCE_HIDDEN_RETURNS). */
+  extraReturns?:      string[];
+  onToggleExtraReturn?: (key: string) => void;
 };
 
 // Annual return definitions (excluding JA which has two rows)
@@ -52,7 +55,16 @@ const FREELANCE_RETURN_KEYS: { key: string; abbr: string; labelKey: string }[] =
   { key: "est",  abbr: "ESt", labelKey: "returns.label_est" },
 ];
 
-export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPath, refreshKey = 0 }: Props) {
+/** Returns hidden by default for freelancers; the user can opt in to each one. */
+export const FREELANCE_HIDDEN_RETURNS: { key: string; abbr: string; labelKey: string }[] = [
+  { key: "gewst", abbr: "GewSt", labelKey: "returns.label_gewst" },
+  { key: "kst",   abbr: "KSt",   labelKey: "returns.label_kst" },
+  { key: "ja",    abbr: "JA",    labelKey: "returns.hidden_ja" },
+];
+
+const annualRowByKey = (k: string) => ANNUAL_RETURN_KEYS.find(r => r.key === k)!;
+
+export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPath, refreshKey = 0, extraReturns = [], onToggleExtraReturn }: Props) {
   const { t } = useTranslation();
   const currentYear = new Date().getFullYear();
 
@@ -70,7 +82,34 @@ export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPa
   // Derive starting year: prefer gründungsjahr, fallback to starting_year
   const startYear  = taxpayer?.gründungsjahr ?? taxpayer?.starting_year ?? null;
   const ustvFreq   = taxpayer?.ustva_frequency ?? null;
-  const annualRows = taxpayer?.rechtsform === "Freiberuflich" ? FREELANCE_RETURN_KEYS : ANNUAL_RETURN_KEYS;
+  const isFreelance = taxpayer?.rechtsform === "Freiberuflich";
+  const annualRows = isFreelance
+    ? [
+        annualRowByKey("uste"),
+        ...(extraReturns.includes("gewst") ? [annualRowByKey("gewst")] : []),
+        ...(extraReturns.includes("kst")   ? [annualRowByKey("kst")]   : []),
+        ...FREELANCE_RETURN_KEYS.filter(r => r.key !== "uste"),
+        ...(extraReturns.includes("ja")    ? [annualRowByKey("ebilanz"), annualRowByKey("bundesanzeiger")] : []),
+      ]
+    : ANNUAL_RETURN_KEYS;
+
+  // Hidden-returns popover (freelancers only)
+  const [hiddenOpen, setHiddenOpen] = useState(false);
+  const hiddenRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!hiddenOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!hiddenRef.current?.contains(e.target as Node)) setHiddenOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setHiddenOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [hiddenOpen]);
+  const hiddenCount = FREELANCE_HIDDEN_RETURNS.filter(r => !extraReturns.includes(r.key)).length;
 
   const years = startYear
     ? Array.from({ length: currentYear - startYear + 1 }, (_, i) => startYear + i)
@@ -807,6 +846,45 @@ export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPa
                 <span className="w-5 h-5 rounded border-2 bg-white border-amber-200 text-black/20 text-[9px] font-black flex items-center justify-center">·</span>
                 <span className="text-[10px] text-black/50 font-mono">{t("returns.legend_pending")}</span>
               </div>
+              {isFreelance && (
+                <>
+                  <span className="text-black/30">·</span>
+                  <div ref={hiddenRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setHiddenOpen(o => !o)}
+                      className="flex items-center gap-1 text-[10px] font-mono text-black/50 hover:text-black underline underline-offset-2 cursor-pointer"
+                    >
+                      {hiddenCount > 0
+                        ? t("returns.hidden_toggle", { count: hiddenCount })
+                        : t("returns.hidden_toggle_none")}
+                      <IconChevronDown className={`w-3 h-3 transition-transform ${hiddenOpen ? "rotate-180" : ""}`} />
+                    </button>
+                    {hiddenOpen && (
+                      <div className="absolute left-0 bottom-full mb-2 z-30 w-72 bg-white border-2 border-black shadow-[4px_4px_0_#000] rounded p-3 flex flex-col gap-2">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-black">
+                          {t("returns.hidden_title", { rechtsform: taxpayer?.rechtsform })}
+                        </p>
+                        <p className="text-[10px] font-mono text-black/60">{t("returns.hidden_hint")}</p>
+                        {FREELANCE_HIDDEN_RETURNS.map(r => (
+                          <label key={r.key} className="flex items-start gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={extraReturns.includes(r.key)}
+                              onChange={() => onToggleExtraReturn?.(r.key)}
+                              className="mt-0.5 w-3.5 h-3.5 accent-amber-500 cursor-pointer"
+                            />
+                            <span className="flex flex-col leading-tight">
+                              <span className="text-xs font-black text-black">{r.abbr}</span>
+                              <span className="text-[10px] text-black/50">{t(r.labelKey)}</span>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
 

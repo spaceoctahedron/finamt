@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
 import { IconChevronDown } from "../constants/icons";
 import { useTranslation } from "react-i18next";
@@ -130,6 +130,25 @@ export default function Dashboard({ receipts, allReceipts, period, taxpayer, els
   const { t } = useTranslation();
   const [submissionTick, setSubmissionTick] = useState(0);
 
+  // Returns hidden by the Rechtsform (freelancers: GewSt / KSt / JA) that the user
+  // chose to show anyway. Persisted per project.
+  const isFreelance = taxpayer?.rechtsform === "Freiberuflich";
+  const extraKey = `finamt.extra_returns.${dbPath ?? "default"}`;
+  const [extraReturns, setExtraReturns] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(extraKey) ?? "[]");
+      setExtraReturns(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    } catch { setExtraReturns([]); }
+  }, [extraKey]);
+  const toggleExtraReturn = (key: string) =>
+    setExtraReturns((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+      try { localStorage.setItem(extraKey, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  const showReturn = (key: "gewst" | "kst" | "ja") => !isFreelance || extraReturns.includes(key);
+
   // ── Period label ────────────────────────────────────────────────────────
   const monthNames = t("sidebar.months", { returnObjects: true }) as string[];
   const periodLabel = period.mode === "all"
@@ -249,6 +268,8 @@ export default function Dashboard({ receipts, allReceipts, period, taxpayer, els
         apiBase={apiBase}
         dbPath={dbPath}
         refreshKey={submissionTick}
+        extraReturns={extraReturns}
+        onToggleExtraReturn={toggleExtraReturn}
       />
 
       {/* UMSATZSTEUER-VORANMELDUNG */}
@@ -258,13 +279,19 @@ export default function Dashboard({ receipts, allReceipts, period, taxpayer, els
       <UStPanel allReceipts={allReceipts} period={period} apiBase={apiBase} dbPath={dbPath} taxpayer={taxpayer} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />
 
       {/* GEWERBESTEUERERKLÄRUNG */}
-      <GewStPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onUpdateTaxpayer={onUpdateTaxpayer} />
+      {showReturn("gewst") && (
+        <GewStPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onUpdateTaxpayer={onUpdateTaxpayer} />
+      )}
 
       {/* KÖRPERSCHAFTSTEUERERKLÄRUNG */}
-      <KStPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} apiBase={apiBase} dbPath={dbPath} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />
+      {showReturn("kst") && (
+        <KStPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} apiBase={apiBase} dbPath={dbPath} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />
+      )}
 
       {/* Jahresabschluss */}
-      <JahresabschlussPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} apiBase={apiBase} dbPath={dbPath} elsterSettings={elsterSettings} />
+      {showReturn("ja") && (
+        <JahresabschlussPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} apiBase={apiBase} dbPath={dbPath} elsterSettings={elsterSettings} />
+      )}
 
       {/* Tax return tiles */}
       <div className="grid grid-cols-2 gap-3">

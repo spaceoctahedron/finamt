@@ -118,6 +118,9 @@ export function finanzamtNrFromSteuernummer(
   state: string | null | undefined,
 ): string {
   if (!local) return "";
+  // Already 13-digit federal format: the first 4 digits are the Finanzamtsnr. (BUFA-Nr.)
+  const compact = local.replace(/\s/g, "");
+  if (is13Digit(compact)) return compact.slice(0, 4);
   const info = bundeslandInfo(state);
   if (!info) return "";
   const parts = splitLocal(local);

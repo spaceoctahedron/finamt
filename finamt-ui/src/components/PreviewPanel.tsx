@@ -34,6 +34,25 @@ const numToInputStr = (n: number | null | undefined): string => {
   return i18n.language === "de" ? dot.replace(".", ",") : dot;
 };
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Net amount from gross total and VAT % (NETTO = BRUTTO / (1 + MwSt/100)).
+ *  Returns null when either input is not a valid number. */
+const calcNet = (total: string, pct: string): number | null => {
+  const t = parseDecimal(total);
+  const p = parseDecimal(pct);
+  if (isNaN(t) || isNaN(p)) return null;
+  return round2(t / (1 + p / 100));
+};
+
+/** VAT amount (as input string) derived from gross total and VAT %.
+ *  Returns null when it cannot be computed, so callers keep the current value. */
+const calcVatAmountStr = (total: string, pct: string): string | null => {
+  const t = parseDecimal(total);
+  const net = calcNet(total, pct);
+  return net == null || isNaN(t) ? null : numToInputStr(round2(t - net));
+};
+
 // ---------------------------------------------------------------------------
 // Tooltip
 // ---------------------------------------------------------------------------
@@ -1546,7 +1565,10 @@ export default function PreviewPanel({ receipt, allReceipts, apiBase, dbPath, on
           <div className="border-2 border-amber-400 rounded px-3 py-1 bg-amber-50">
             <FieldRow label={t("preview.field_total")} value={cvt(receipt.total_amount)}
               editing={editing} inputValue={draft.total_amount}
-              onInput={(v) => setDraft((d) => ({ ...d, total_amount: v }))} />
+              onInput={(v) => setDraft((d) => {
+                const vat = calcVatAmountStr(v, d.vat_percentage);
+                return { ...d, total_amount: v, ...(vat != null ? { vat_amount: vat } : {}) };
+              })} />
             {/* Currency row */}
             <div className="flex items-start justify-between gap-3 py-2 border-b border-black/10">
               <span className="text-xs text-black/50 font-bold uppercase tracking-wider shrink-0 w-28 pt-0.5">
@@ -1623,7 +1645,10 @@ export default function PreviewPanel({ receipt, allReceipts, apiBase, dbPath, on
               <FieldRow label={t("preview.field_vat_pct")}
                 value={receipt.vat_percentage != null ? `${receipt.vat_percentage} %` : null}
                 editing={editing} inputValue={draft.vat_percentage}
-                onInput={(v) => setDraft((d) => ({ ...d, vat_percentage: v }))} />
+                onInput={(v) => setDraft((d) => {
+                  const vat = calcVatAmountStr(d.total_amount, v);
+                  return { ...d, vat_percentage: v, ...(vat != null ? { vat_amount: vat } : {}) };
+                })} />
               <FieldRow label={t("preview.field_vat_amt")}
                 value={cvt(
                   receipt.total_amount != null && receipt.net_amount != null
@@ -1649,6 +1674,11 @@ export default function PreviewPanel({ receipt, allReceipts, apiBase, dbPath, on
             <FieldRow label={t("preview.field_net")} value={cvt(
               editing && splitVat && vatSplitDrafts.length > 0
                 ? vatSplitDrafts.reduce((sum, s) => sum + (parseDecimal(s.net_amount) || 0), 0)
+                : editing && !splitVat
+                  ? (calcNet(draft.total_amount, draft.vat_percentage)
+                      ?? (!isNaN(parseDecimal(draft.total_amount)) && !isNaN(parseDecimal(draft.vat_amount))
+                            ? round2(parseDecimal(draft.total_amount) - parseDecimal(draft.vat_amount))
+                            : receipt.net_amount))
                 : receiptSplits.length > 0
                   ? receiptSplits.reduce((sum, s) => sum + (s.net_amount ?? 0), 0)
                   : receipt.net_amount

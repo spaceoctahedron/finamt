@@ -307,7 +307,7 @@ export function UStVAPanel({
                     </div>
                   )}
 
-                  {alreadySubmittedReal && !useTest && (
+                  {alreadySubmittedReal && !useTest && !transferticket && (
                     <div className="text-[10px] text-black border-2 border-amber-500 bg-amber-50 rounded p-2 flex items-start gap-1.5">
                       <IconWarning className="w-3.5 h-3.5 shrink-0 mt-px text-black" />
                       <span>

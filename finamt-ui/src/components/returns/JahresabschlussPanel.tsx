@@ -180,7 +180,7 @@ export function JahresabschlussPanel({ allReceipts, period, taxpayer, onEditTaxp
   const [pdfGenerating, setPdfGenerating] = useState(false);
   const bilanzIframeRef = useRef<HTMLIFrameElement>(null);
 
-  type Submission = { type: string; year: number; submitted_at: string; note?: string };
+  type Submission = { type: string; year: number; submitted_at: string; note?: string; use_test?: boolean };
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [markSubmitting, setMarkSubmitting] = useState(false);
   // ERiC submit form
@@ -439,10 +439,13 @@ export function JahresabschlussPanel({ allReceipts, period, taxpayer, onEditTaxp
       if (isSend) {
         setTransferticket(data.telenummer ?? "✓ OK");
         // Persist ELSTER submission record so the Returns Overview can reflect it
-        const _qs = dbPath ? `?db=${encodeURIComponent(dbPath)}` : "";
-        const _rec: Submission = { type: "ebilanz", year, submitted_at: new Date().toISOString() };
-        fetch(`${apiBase}/submissions${_qs}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(_rec) }).catch(() => {});
-        setSubmissions(prev => [...prev, _rec]);
+        // (test filings have no legal effect and are never recorded)
+        if (!useTest) {
+          const _qs = dbPath ? `?db=${encodeURIComponent(dbPath)}` : "";
+          const _rec: Submission = { type: "ebilanz", year, submitted_at: new Date().toISOString() };
+          fetch(`${apiBase}/submissions${_qs}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(_rec) }).catch(() => {});
+          setSubmissions(prev => [...prev, _rec]);
+        }
       } else {
         setValidateMsg("✓ OK — XBRL valid");
       }
