@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { Icon } from "@iconify/react";
-import { IconChevronDown, IconClose, IconDelete, IconPlusCircle, IconSpinner } from "../constants/icons";
+import { IconChevronDown, IconClose, IconDelete, IconPlusCircle, IconSpinner, IconWarning } from "../constants/icons";
 import type { Receipt, ReceiptItem } from "./Sidebar";
 import { fmt, CATEGORY_META } from "./Sidebar";
 import type { CategoryMeta } from "./Sidebar";
@@ -10,6 +10,7 @@ import i18n from "../i18n";
 
 type Props = {
   receipt:  Receipt | null;
+  allReceipts?: Receipt[];
   apiBase:  string;
   dbPath?:  string | null;
   onSaved?: (updated: Receipt) => void;
@@ -926,7 +927,7 @@ function isPdf(url: string | null): boolean {
   return url.split("?")[0].toLowerCase().endsWith("/pdf") || url.includes("application/pdf");
 }
 
-export default function PreviewPanel({ receipt, apiBase, dbPath, onSaved }: Props) {
+export default function PreviewPanel({ receipt, allReceipts, apiBase, dbPath, onSaved }: Props) {
   const { t } = useTranslation();
   const [editing,          setEditing]          = useState(false);
   const [saving,           setSaving]           = useState(false);
@@ -1468,6 +1469,22 @@ export default function PreviewPanel({ receipt, apiBase, dbPath, onSaved }: Prop
             <FieldRow label={t("preview.field_receipt_number")} value={receipt.receipt_number}
               editing={editing} inputValue={draft.receipt_number}
               onInput={(v) => setDraft((d) => ({ ...d, receipt_number: v }))} />
+            {(() => {
+              const num = ((editing ? draft.receipt_number : receipt.receipt_number) ?? "").trim();
+              const warn = !num
+                ? t("preview.warn_no_receipt_number")
+                : (allReceipts ?? []).some(
+                    (r) => r.id !== receipt.id && (r.receipt_number ?? "").trim().toLowerCase() === num.toLowerCase(),
+                  )
+                  ? t("preview.warn_duplicate_receipt_number")
+                  : null;
+              return warn ? (
+                <div className="flex items-center gap-1.5 py-1.5 border-b border-black/10 text-[11px] text-black/70">
+                  <IconWarning className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                  <span>{warn}</span>
+                </div>
+              ) : null;
+            })()}
             <FieldRow label={t("preview.field_date")} value={receipt.receipt_date}
               editing={editing} inputValue={draft.receipt_date} placeholder="YYYY-MM-DD"
               onInput={(v) => setDraft((d) => ({ ...d, receipt_date: v }))} />

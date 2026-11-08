@@ -1336,13 +1336,13 @@ function CategoryGroup({
     <div>
       <button
         onClick={onToggle}
-        className="w-full flex items-center justify-between px-3 py-2 text-left hover:bg-red-50 transition-colors border-b border-black/5"
+        className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left hover:bg-red-50 transition-colors border-b border-black/5"
       >
-        <span className="flex items-center gap-1.5 text-black text-xs font-bold uppercase tracking-wider min-w-0">
+        <span className="flex items-center gap-1.5 text-black text-xs font-bold uppercase tracking-wider min-w-0 flex-1">
           <Icon icon={meta.icon} className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate" title={t(`sidebar.categories.${meta.label}`, meta.label)}>{t(`sidebar.categories.${meta.label}`, meta.label)}</span>
         </span>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-1.5 shrink-0">
           <span className="text-black text-xs font-mono font-black">{fmt(catTotal)}</span>
           <IconChevronDown
             className={`w-3.5 h-3.5 text-black/30 transition-transform ${isOpen ? "" : "-rotate-90"}`}
@@ -1360,15 +1360,15 @@ function CategoryGroup({
             {/* Supplier sub-header — compact row, total intentionally larger than per-receipt amounts */}
             <button
               onClick={(e) => toggleSupplier(supplierName, e)}
-              className={`w-full flex items-center justify-between pl-3 pr-3 py-1 text-left transition-colors border-b border-black/5 ${
+              className={`w-full flex items-center justify-between gap-3 pl-3 pr-3 py-1 text-left transition-colors border-b border-black/5 ${
                 hasSelectedItem ? "bg-red-50/60" : "hover:bg-red-50/40"
               }`}
             >
-              <span className="flex items-center gap-1 min-w-0">
+              <span className="flex items-center gap-1 min-w-0 flex-1">
                 <span className="text-[11px] font-black text-black/30 font-mono tabular-nums w-4 text-right shrink-0">
                   {supplierItems.length}
                 </span>
-                <span className="text-[10px] font-bold text-black/70 truncate">{supplierName}</span>
+                <span className="text-[10px] font-bold text-black/70 truncate" title={supplierName}>{supplierName}</span>
               </span>
               <span className="flex items-center gap-1 shrink-0">
                 <span className="text-xs font-bold font-mono text-black">{fmt(supplierTotal)}</span>
@@ -1630,12 +1630,12 @@ export default function Sidebar({
           <button
             onClick={() => inputRef.current?.click()}
             disabled={uploading}
-            className="flex-1 flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm py-2 px-3 rounded border border-red-700 transition-colors"
+            className="flex-1 min-w-0 flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm py-2 px-3 rounded border border-red-700 transition-colors"
           >
             {uploading ? (
               <>
-                <IconSpinner className="w-4 h-4" />
-                {progressStep ?? "..."}
+                <IconSpinner className="w-4 h-4 shrink-0" />
+                <span className="truncate min-w-0">{progressStep ?? "..."}</span>
               </>
             ) : (
               <>

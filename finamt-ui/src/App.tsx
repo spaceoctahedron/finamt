@@ -5,6 +5,7 @@ import Dashboard from "./components/Dashboard";
 import PreviewPanel from "./components/PreviewPanel";
 import { type DBInfo } from "./components/DBSelector";
 import Footer from "./components/Footer";
+import i18n from "./i18n";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const ACTIVE_DB_KEY = "finamt.activeDb";
@@ -133,7 +134,7 @@ export default function App() {
               const msg: string = JSON.parse(data);
               const m = msg.match(/→\s+(PyMuPDF|PaddleOCR|Tesseract|Agent\s+([1-4]))/);
               if (m) {
-                const label = m[2] ? `Agent ${m[2]}/4` : m[1].replace(/\s+/, " ");
+                const label = m[2] ? i18n.t(`sidebar.agent_step_${m[2]}`) : m[1].replace(/\s+/, " ");
                 setProgressStep(prefix + label + "...");
               }
             } else if (eventType === "result") {
@@ -279,6 +280,7 @@ export default function App() {
         />
         <PreviewPanel
           receipt={selected}
+          allReceipts={receipts}
           apiBase={API_BASE}
           dbPath={activeDb}
           onSaved={handleSaved}
