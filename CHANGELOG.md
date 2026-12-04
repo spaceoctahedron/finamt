@@ -1,5 +1,12 @@
 # Changelog
 
+## Version 0.27.0 (2026-12-04)
+
+### Changed
+
+- **Tax returns as tabs** — the individual returns (UStVA, USt, GewSt, KSt, JA) are no longer separate sections below the dashboard; they are tabs inside the "Steuererklärungen — Übersicht" card, next to a new "Übersicht" tab holding the existing grid. A tab is mounted on first visit and then kept hidden, so entered values survive switching tabs. The return panels take a new `embedded` prop (always open, no own border or chevron). GewSt, KSt and JA tabs still follow the Freiberuflich hide/show toggle. New i18n key `returns.tab_overview`.
+- **EÜR and ESt tabs (Freiberuflich only)** — the "Demnächst verfügbar" tiles for Einnahmenüberschussrechnung and Einkommensteuererklärung moved into the same tab bar and are shown only for Freiberuflich; corporations (GmbH, UG, …) do not see them.
+
 ## Version 0.26.0 (2026-11-08)
 
 ### Added
