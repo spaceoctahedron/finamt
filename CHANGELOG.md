@@ -1,5 +1,16 @@
 # Changelog
 
+## Version 0.28.0 (2026-12-05)
+
+### Changed
+
+- **Single repository** — the React frontend previously developed in the separate `finamt-ui` repository now lives in this repository under `finamt-ui/`, with the full Git history of both repositories preserved. The Vite build writes to `src/finamt/ui/static` (`../src/finamt/ui/static` relative to `finamt-ui/`) and reads the app version from the root `pyproject.toml`. Build the UI with `cd finamt-ui && npm ci && npm run build`.
+- **Source distribution** — `MANIFEST.in` now prunes `finamt-ui/`, so only the built UI bundle (`src/finamt/ui/static`) ships to PyPI, not the frontend sources or `node_modules`.
+
+### Removed
+
+- **`finamt-ui` repository** — archived; development, issues and pull requests continue here.
+
 ## Version 0.27.1 (2026-12-04)
 
 ### Added
