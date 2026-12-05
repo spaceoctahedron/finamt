@@ -1,5 +1,15 @@
 # Changelog
 
+## Version 0.27.1 (2026-12-04)
+
+### Added
+
+- **Model info tooltip** — an info icon next to "Model" in the agent config dropdown explains which models can be used. The built-in `mistral:7b` and `qwen2.5` run as 4-bit MLX builds on Apple Silicon (about 4 GB); on Windows / Linux the same names load the original HuggingFace models (about 15 GB, no MLX), which need an NVIDIA GPU (about 16 GB VRAM) or about 30 GB RAM on the CPU, where they are very slow. Custom models are entered as HuggingFace repo IDs (`owner/name`), MLX builds on Mac and regular Transformers models on Windows / Linux; gated models need a HuggingFace login. New i18n section `agent` (en, de).
+
+### Changed
+
+- **Custom model placeholder** — now shows a HuggingFace repo ID (`mlx-community/Llama-3.2-3B-Instruct-4bit`) instead of the misleading Ollama tag `llama3.2:latest`, which the backend cannot load.
+
 ## Version 0.27.0 (2026-12-04)
 
 ### Changed
