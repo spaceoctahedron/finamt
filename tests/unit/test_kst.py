@@ -146,7 +146,50 @@ class TestElsterXMLBuilderKst:
             year=2024,
             zvE=100_000,
             prepayments=10_000,
+            shareholders=self._shareholders(),
+            stammkapital=25_000,
         )
+
+    @staticmethod
+    def _shareholders():
+        return [
+            {
+                "name": "Erika Mustermann",
+                "street": "Musterweg 2",
+                "postal_city": "10115 Berlin",
+                "share_percent": 50,
+            },
+            {
+                "name": "Max Mustermann",
+                "street": "Musterweg 2",
+                "postal_city": "10115 Berlin",
+                "share_percent": 50,
+            },
+        ]
+
+    def test_build_kst_requires_shareholders_for_gmbh(self):
+        from finamt.tax.elster import ElsterXMLBuilder
+
+        report = generate_kst("Test GmbH", "GmbH", 2024, zvE=100_000)
+        with pytest.raises(ValueError, match="Anteilseigner"):
+            ElsterXMLBuilder(self._config()).build_kst(report, year=2024, use_test=True)
+
+    def test_build_kst_shareholder_amount_derived_from_percent(self):
+        from finamt.tax.elster import ElsterXMLBuilder
+
+        xml = ElsterXMLBuilder(self._config()).build_kst(self._report(), year=2024, use_test=True)
+        # 50 % of a Stammkapital of 25 000 EUR
+        assert b"12500,00" in xml
+        assert xml.count(b"<E8122101>") + xml.count(b":E8122101>") >= 2  # two Anteilseigner
+
+    def test_build_kst_shareholder_without_stammkapital_raises(self):
+        from finamt.tax.elster import ElsterXMLBuilder
+
+        report = generate_kst(
+            "Test GmbH", "GmbH", 2024, zvE=100_000, shareholders=self._shareholders()
+        )
+        with pytest.raises(ValueError, match="Stammkapital"):
+            ElsterXMLBuilder(self._config()).build_kst(report, year=2024, use_test=True)
 
     def test_build_kst_returns_bytes(self):
         from finamt.tax.elster import ElsterXMLBuilder
@@ -196,6 +239,14 @@ class TestElsterXMLBuilderKst:
         from finamt.tax.elster import ElsterXMLBuilder
 
         builder = ElsterXMLBuilder(self._config())
-        report = generate_kst("Test GmbH", "GmbH", 2024, zvE=100000, is_berichtigung=True)
+        report = generate_kst(
+            "Test GmbH",
+            "GmbH",
+            2024,
+            zvE=100000,
+            is_berichtigung=True,
+            shareholders=self._shareholders(),
+            stammkapital=25_000,
+        )
         xml = builder.build_kst(report, year=2024, use_test=True)
         assert b"02" in xml  # Vorgang = "02" for Berichtigung

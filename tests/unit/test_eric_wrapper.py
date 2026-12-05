@@ -226,10 +226,30 @@ class TestEricSession:
     def test_load_certificate_failure_raises(self, tmp_path):
         lib = _mock_lib()
         lib.EricGetHandleToCertificate.return_value = 610201010  # non-zero
+        cert = tmp_path / "cert.pfx"
+        cert.write_bytes(b"x")
         with patch("finamt.tax.eric_wrapper._load_library", return_value=lib):
             with EricSession(str(tmp_path)) as session:
                 with pytest.raises(EricError):
-                    session.load_certificate("/path/to/cert.pfx", "pin")
+                    session.load_certificate(str(cert), "pin")
+
+    def test_load_certificate_missing_file_raises(self, tmp_path):
+        lib = _mock_lib()
+        with patch("finamt.tax.eric_wrapper._load_library", return_value=lib):
+            with EricSession(str(tmp_path)) as session:
+                with pytest.raises(FileNotFoundError):
+                    session.load_certificate(str(tmp_path / "missing.pfx"), "pin")
+        lib.EricGetHandleToCertificate.assert_not_called()
+
+    def test_load_certificate_expands_tilde(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        (tmp_path / "cert.pfx").write_bytes(b"x")
+        lib = _mock_lib()
+        lib.EricGetHandleToCertificate.return_value = 0
+        with patch("finamt.tax.eric_wrapper._load_library", return_value=lib):
+            with EricSession(str(tmp_path)) as session:
+                session.load_certificate("~/cert.pfx", "pin")
+        lib.EricGetHandleToCertificate.assert_called_once()
 
     def test_bearbeite_vorgang_validate_only(self, tmp_path):
         lib = _mock_lib()
@@ -302,12 +322,18 @@ class TestEricBuffer:
 
 
 class TestEricCertificate:
+    @staticmethod
+    def _cert(tmp_path) -> str:
+        p = tmp_path / "cert.pfx"
+        p.write_bytes(b"x")
+        return str(p)
+
     def test_enter_loads_certificate(self, tmp_path):
         lib = _mock_lib()
         lib.EricGetHandleToCertificate.return_value = 0  # success
         with patch("finamt.tax.eric_wrapper._load_library", return_value=lib):
             with EricSession(str(tmp_path)) as session:
-                with EricCertificate(session, "/path/cert.pfx", "pin") as cert:
+                with EricCertificate(session, self._cert(tmp_path), "pin") as cert:
                     assert cert._handle is not None
                     assert cert.verschluesselungs_parameter is not None
 
@@ -316,7 +342,7 @@ class TestEricCertificate:
         lib.EricGetHandleToCertificate.return_value = 0
         with patch("finamt.tax.eric_wrapper._load_library", return_value=lib):
             with EricSession(str(tmp_path)) as session:
-                with EricCertificate(session, "/path/cert.pfx", "pin"):
+                with EricCertificate(session, self._cert(tmp_path), "pin"):
                     pass
                 lib.EricCloseHandleToCertificate.assert_called()
 
@@ -325,7 +351,7 @@ class TestEricCertificate:
         lib.EricGetHandleToCertificate.return_value = 0
         with patch("finamt.tax.eric_wrapper._load_library", return_value=lib):
             with EricSession(str(tmp_path)) as session:
-                cert = EricCertificate(session, "/path/cert.pfx", "pin")
+                cert = EricCertificate(session, self._cert(tmp_path), "pin")
                 with cert:
                     pass
                 assert cert._handle is None
