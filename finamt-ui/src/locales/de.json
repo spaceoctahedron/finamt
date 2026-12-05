@@ -1,4 +1,13 @@
 {
+  "agent": {
+    "model_info_title": "Welche Modelle kann ich verwenden?",
+    "model_info_presets": "mistral:7b und qwen2.5 sind eingebaut. Auf Apple Silicon laufen sie als 4-bit-MLX-Builds (ca. 4 GB). Unter Windows / Linux laden dieselben Namen stattdessen die originalen HuggingFace-Modelle (ca. 15 GB, kein MLX). Automatischer Download bei der ersten Nutzung, danach offline.",
+    "model_info_custom": "Eigenes Modell: HuggingFace-Repo-ID (owner/name) eingeben. Keine Ollama-Tags wie llama3.2:latest.",
+    "model_info_mac": "Mac (Apple Silicon): MLX-Variante verwenden, z. B. mlx-community/Llama-3.2-3B-Instruct-4bit.",
+    "model_info_win": "Windows / Linux: MLX ist nicht verf\u00fcgbar. Normales Transformers-Modell verwenden, z. B. Qwen/Qwen2.5-3B-Instruct. Ein 7B-Modell braucht eine NVIDIA-GPU (ca. 16 GB VRAM, oder 4-bit mit bitsandbytes) oder ca. 30 GB RAM auf der CPU \u2013 dort sehr langsam.",
+    "model_info_requirements": "Das Modell muss ein Chat-/Instruct-Textmodell sein. Gesch\u00fctzte Modelle (z. B. meta-llama) erfordern ein HuggingFace-Login.",
+    "model_custom_placeholder": "z. B. mlx-community/Llama-3.2-3B-Instruct-4bit"
+  },
   "header": {
     "subtitle": "eine Python-Bibliothek zur Extraktion steuerrelevanter Daten aus Belegen und zur Erstellung deutscher Steuererklärungen"
   },
@@ -802,6 +811,7 @@
     "legend_pending": "Ausstehend \u2014 klicken zum Markieren",
     "hidden_toggle": "{{count}} wegen Rechtsform ausgeblendet",
     "hidden_toggle_none": "Alle zus\u00e4tzlichen Erkl\u00e4rungen eingeblendet",
+    "tab_overview": "\u00dcbersicht",
     "hidden_title": "Wegen Ihrer Rechtsform ({{rechtsform}}) ausgeblendet",
     "hidden_hint": "H\u00e4kchen setzen, um die Erkl\u00e4rung in der \u00dcbersicht und auf der Seite anzuzeigen.",
     "hidden_ja": "Jahresabschluss (Bilanz + GuV)",

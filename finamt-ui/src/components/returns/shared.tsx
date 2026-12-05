@@ -1,5 +1,5 @@
 import { Icon } from "@iconify/react";
-import elsterLogo from "../../assets/elster.svg";
+import { IconInfoCircle } from "../../constants/icons";
 
 // ---------------------------------------------------------------------------
 // ELSTER tip icon with tooltip
@@ -7,7 +7,7 @@ import elsterLogo from "../../assets/elster.svg";
 export function ElsterTip({ lines, link, linkLabel }: { lines: string[]; link?: string; linkLabel?: string }) {
   return (
     <span className="relative group inline-flex items-center align-middle ml-1">
-      <img src={elsterLogo} alt="ELSTER" className="w-3 h-3 inline-block cursor-default opacity-70 group-hover:opacity-100 transition-opacity" />
+      <IconInfoCircle aria-label="ELSTER" className="w-3 h-3 inline-block cursor-default text-amber-500 group-hover:text-amber-600 transition-colors" />
       <span className="pointer-events-none group-hover:pointer-events-auto absolute bottom-full mb-1.5 left-0 w-72 bg-black text-white text-[10px] leading-relaxed font-normal normal-case tracking-normal px-2 py-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity z-30 whitespace-normal after:content-[''] after:absolute after:left-0 after:top-full after:w-full after:h-3">
         {lines.map((line, i) => (
           <span key={i}>{line}{i < lines.length - 1 && <br />}</span>

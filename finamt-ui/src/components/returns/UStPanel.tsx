@@ -17,6 +17,7 @@ export function UStPanel({
   taxpayer,
   elsterSettings = EMPTY_ELSTER,
   onSubmissionChange,
+  embedded = false,
 }: {
   allReceipts:         Receipt[];
   period:              PeriodFilter;
@@ -25,9 +26,12 @@ export function UStPanel({
   taxpayer?:           TaxpayerProfile | null;
   elsterSettings?:     ElsterSettings;
   onSubmissionChange?: () => void;
+  /** Rendered as a tab inside the returns overview: always open, no own card chrome. */
+  embedded?:           boolean;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [openState, setOpen] = useState(false);
+  const open = embedded || openState;
 
   // ── ELSTER submission state ────────────────────────────────────────
   const [elsterOpen, setElsterOpen]         = useState(false);
@@ -182,9 +186,10 @@ export function UStPanel({
   }, {});
 
   return (
-    <div className="bg-white border-2 border-amber-400 rounded">
+    <div className={embedded ? "bg-white" : "bg-white border-2 border-amber-400 rounded"}>
       <button
-        className="w-full flex items-center justify-between px-4 py-3 hover:bg-amber-50 transition-colors text-left"
+        className={`w-full flex items-center justify-between px-4 py-3 transition-colors text-left ${embedded ? "cursor-default" : "hover:bg-amber-50"}`}
+        disabled={embedded}
         onClick={() => setOpen((v) => !v)}
       >
         <div>
@@ -193,7 +198,7 @@ export function UStPanel({
             {t("dashboard.decl_annual")} · <LawLink law="§ 18 UStG" href="https://www.gesetze-im-internet.de/ustg_1980/__18.html" /> · USt 2 A · {year}
           </p>
         </div>
-        <IconChevronDown className={`w-4 h-4 text-black shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+        {!embedded && <IconChevronDown className={`w-4 h-4 text-black shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />}
       </button>
 
       {open && (

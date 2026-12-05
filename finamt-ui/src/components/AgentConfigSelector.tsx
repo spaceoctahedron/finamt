@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
-  IconChevronDown, IconAgent, IconQwen, IconMistral, IconSpinner,
+  IconChevronDown, IconAgent, IconQwen, IconMistral, IconSpinner, IconInfoCircle,
 } from "../constants/icons";
 
 // ---------------------------------------------------------------------------
@@ -82,6 +83,7 @@ function shortModel(model: string): string {
 // ---------------------------------------------------------------------------
 
 export default function AgentConfigSelector({ apiBase }: Props) {
+  const { t } = useTranslation();
   const [open,    setOpen]    = useState(false);
   const [cfg,     setCfg]     = useState<AgentConfig>(DEFAULT_CFG);
   const [draft,   setDraft]   = useState<AgentConfig>(DEFAULT_CFG);
@@ -229,7 +231,23 @@ export default function AgentConfigSelector({ apiBase }: Props) {
 
             {/* ── Model selection ── */}
             <section>
-              <p className="text-[10px] uppercase tracking-widest text-black/40 mb-2 font-bold">Model</p>
+              <div className="flex items-center gap-1.5 mb-2">
+                <p className="text-[10px] uppercase tracking-widest text-black/40 font-bold">Model</p>
+                <span className="relative group inline-flex items-center" tabIndex={0}>
+                  <IconInfoCircle
+                    aria-label={t("agent.model_info_title")}
+                    className="w-3.5 h-3.5 cursor-help text-amber-500 group-hover:text-amber-600 group-focus:text-amber-600 transition-colors"
+                  />
+                  <span className="pointer-events-none absolute left-0 top-full mt-1.5 w-64 bg-black text-white text-[10px] leading-relaxed font-normal normal-case tracking-normal px-2.5 py-2 rounded opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity z-30 whitespace-normal flex flex-col gap-1.5">
+                    <span className="font-black text-amber-300">{t("agent.model_info_title")}</span>
+                    <span>{t("agent.model_info_presets")}</span>
+                    <span>{t("agent.model_info_custom")}</span>
+                    <span>{t("agent.model_info_mac")}</span>
+                    <span>{t("agent.model_info_win")}</span>
+                    <span className="text-white/70">{t("agent.model_info_requirements")}</span>
+                  </span>
+                </span>
+              </div>
               <div className="space-y-1">
                 {MODEL_PRESETS.map((preset) => (
                   <label
@@ -290,7 +308,7 @@ export default function AgentConfigSelector({ apiBase }: Props) {
                     type="text"
                     value={customModelVal}
                     onChange={(e) => setCustomModelVal(e.target.value)}
-                    placeholder="e.g. llama3.2:latest"
+                    placeholder={t("agent.model_custom_placeholder")}
                     className="w-full mt-1 px-3 py-1.5 text-xs border-2 border-black rounded
                                focus:outline-none focus:ring-0 font-mono"
                     autoFocus

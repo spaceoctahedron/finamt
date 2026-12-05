@@ -23,14 +23,17 @@ export function computeGewerbeertrag(allReceipts: Receipt[], year: number): numb
   return Math.round((revenue - expenses) * 100) / 100;
 }
 
-export function GewStPanel({ allReceipts, period, taxpayer, onUpdateTaxpayer }: {
+export function GewStPanel({ allReceipts, period, taxpayer, onUpdateTaxpayer, embedded = false }: {
   allReceipts:       Receipt[];
   period:            PeriodFilter;
   taxpayer?:         TaxpayerProfile | null;
   onUpdateTaxpayer?: (patch: Partial<TaxpayerProfile>) => void;
+  /** Rendered as a tab inside the returns overview: always open, no own card chrome. */
+  embedded?:         boolean;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [openState, setOpen] = useState(false);
+  const open = embedded || openState;
   const hebesatz = taxpayer?.hebesatz ?? 400;
   const [hebDraft, setHebDraft] = useState<string | null>(null);
 
@@ -54,9 +57,10 @@ export function GewStPanel({ allReceipts, period, taxpayer, onUpdateTaxpayer }: 
     n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 
   return (
-    <div className="bg-white border-2 border-amber-400 rounded">
+    <div className={embedded ? "bg-white" : "bg-white border-2 border-amber-400 rounded"}>
       <button
-        className="w-full flex items-center justify-between px-4 py-3 hover:bg-amber-50 transition-colors text-left"
+        className={`w-full flex items-center justify-between px-4 py-3 transition-colors text-left ${embedded ? "cursor-default" : "hover:bg-amber-50"}`}
+        disabled={embedded}
         onClick={() => setOpen((v) => !v)}
       >
         <div>
@@ -65,7 +69,7 @@ export function GewStPanel({ allReceipts, period, taxpayer, onUpdateTaxpayer }: 
             {t("dashboard.decl_annual")} · <LawLink law="§§ 14 ff. GewStG" href="https://www.gesetze-im-internet.de/gewstg/__14.html" /> · GewSt 1A · {year}
           </p>
         </div>
-        <IconChevronDown className={`w-4 h-4 text-black shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+        {!embedded && <IconChevronDown className={`w-4 h-4 text-black shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />}
       </button>
 
       {open && (

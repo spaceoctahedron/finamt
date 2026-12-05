@@ -261,7 +261,7 @@ export default function Dashboard({ receipts, allReceipts, period, taxpayer, els
       {/* KYC / KYS */}
       <KycKysPanel receipts={allReceipts} apiBase={apiBase} dbPath={dbPath} />
 
-      {/* STEUERERKLÄRUNGEN — ÜBERSICHT */}
+      {/* STEUERERKLÄRUNGEN — ÜBERSICHT (with the individual returns as tabs) */}
       <ReturnsOverview
         taxpayer={taxpayer}
         onUpdateTaxpayer={onUpdateTaxpayer}
@@ -270,44 +270,44 @@ export default function Dashboard({ receipts, allReceipts, period, taxpayer, els
         refreshKey={submissionTick}
         extraReturns={extraReturns}
         onToggleExtraReturn={toggleExtraReturn}
+        tabs={[
+          {
+            key: "ustva", label: "UStVA",
+            content: <UStVAPanel embedded receipts={receipts} period={period} apiBase={apiBase} dbPath={dbPath} taxpayer={taxpayer} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />,
+          },
+          {
+            key: "ust", label: "USt",
+            content: <UStPanel embedded allReceipts={allReceipts} period={period} apiBase={apiBase} dbPath={dbPath} taxpayer={taxpayer} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />,
+          },
+          ...(showReturn("gewst") ? [{
+            key: "gewst", label: "GewSt",
+            content: <GewStPanel embedded allReceipts={allReceipts} period={period} taxpayer={taxpayer} onUpdateTaxpayer={onUpdateTaxpayer} />,
+          }] : []),
+          ...(showReturn("kst") ? [{
+            key: "kst", label: "KSt",
+            content: <KStPanel embedded allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} apiBase={apiBase} dbPath={dbPath} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />,
+          }] : []),
+          ...(showReturn("ja") ? [{
+            key: "ja", label: "JA",
+            content: <JahresabschlussPanel embedded allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} apiBase={apiBase} dbPath={dbPath} elsterSettings={elsterSettings} />,
+          }] : []),
+          // EÜR / ESt apply to freelancers only — corporations (GmbH, UG, ...) file KSt + Jahresabschluss
+          ...(isFreelance ? [
+            { key: "eur", icon: "mdi:calculator-variant-outline", label: "E\u00dcR" },
+            { key: "est", icon: "mdi:account-cash-outline",       label: "ESt" },
+          ] : []).map(({ key, icon, label }) => ({
+            key, label,
+            content: (
+              <div className="p-6 flex flex-col items-center justify-center gap-2 text-center">
+                <Icon icon={icon} className="w-7 h-7 text-black/70" />
+                <span className="text-black/70 text-sm font-black uppercase tracking-wider">{t(`dashboard.tile_${key}_title`)}</span>
+                <span className="text-black text-[10px] font-mono">{t(`dashboard.tile_${key}_sub`)}</span>
+                <span className="text-black text-xs font-mono">{t("dashboard.coming_soon")}</span>
+              </div>
+            ),
+          })),
+        ]}
       />
-
-      {/* UMSATZSTEUER-VORANMELDUNG */}
-      <UStVAPanel receipts={receipts} period={period} apiBase={apiBase} dbPath={dbPath} taxpayer={taxpayer} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />
-
-      {/* UMSATZSTEUERERKLÄRUNG */}
-      <UStPanel allReceipts={allReceipts} period={period} apiBase={apiBase} dbPath={dbPath} taxpayer={taxpayer} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />
-
-      {/* GEWERBESTEUERERKLÄRUNG */}
-      {showReturn("gewst") && (
-        <GewStPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onUpdateTaxpayer={onUpdateTaxpayer} />
-      )}
-
-      {/* KÖRPERSCHAFTSTEUERERKLÄRUNG */}
-      {showReturn("kst") && (
-        <KStPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} apiBase={apiBase} dbPath={dbPath} elsterSettings={elsterSettings} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />
-      )}
-
-      {/* Jahresabschluss */}
-      {showReturn("ja") && (
-        <JahresabschlussPanel allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} apiBase={apiBase} dbPath={dbPath} elsterSettings={elsterSettings} />
-      )}
-
-      {/* Tax return tiles */}
-      <div className="grid grid-cols-2 gap-3">
-        {([
-          { key: "eur", icon: "mdi:calculator-variant-outline" },
-          { key: "est", icon: "mdi:account-cash-outline" },
-        ]).map(({ key, icon }) => (
-          <div key={key}
-            className="bg-white border-2 border-amber-400 border-dashed rounded p-6 flex flex-col items-center justify-center gap-2 text-center">
-            <Icon icon={icon} className="w-7 h-7 text-black/70" />
-            <span className="text-black/70 text-sm font-black uppercase tracking-wider">{t(`dashboard.tile_${key}_title`)}</span>
-            <span className="text-black text-[10px] font-mono">{t(`dashboard.tile_${key}_sub`)}</span>
-            <span className="text-black text-xs font-mono">{t("dashboard.coming_soon")}</span>
-          </div>
-        ))}
-      </div>
     </main>
   );
 }

@@ -149,7 +149,7 @@ function computeJab(
   };
 }
 
-export function JahresabschlussPanel({ allReceipts, period, taxpayer, onEditTaxpayer, apiBase = "", dbPath, elsterSettings = EMPTY_ELSTER }: {
+export function JahresabschlussPanel({ allReceipts, period, taxpayer, onEditTaxpayer, apiBase = "", dbPath, elsterSettings = EMPTY_ELSTER, embedded = false }: {
   allReceipts:      Receipt[];
   period:           PeriodFilter;
   taxpayer?:        TaxpayerProfile | null;
@@ -157,6 +157,8 @@ export function JahresabschlussPanel({ allReceipts, period, taxpayer, onEditTaxp
   apiBase?:         string;
   dbPath?:          string | null;
   elsterSettings?:  ElsterSettings;
+  /** Rendered as a tab inside the returns overview: always open, no own card chrome. */
+  embedded?:        boolean;
 }) {
   const { t } = useTranslation();
   const currentYear = new Date().getFullYear();
@@ -164,7 +166,8 @@ export function JahresabschlussPanel({ allReceipts, period, taxpayer, onEditTaxp
   // Derive the reporting year from the sidebar period — the user should not enter it manually.
   const year = period.mode === "all" ? currentYear - 1 : period.year;
 
-  const [open, setOpen] = useState(false);
+  const [openState, setOpen] = useState(false);
+  const open = embedded || openState;
   const [s, setS] = useState<JabSettings>({
     nettomethode: true,
   });
@@ -591,11 +594,12 @@ td:last-child{text-align:right;white-space:nowrap}
   const isGründungsjahr = year === gründungsjahr;
 
   return (
-    <div className="bg-white border-2 border-amber-400 rounded">
+    <div className={embedded ? "bg-white" : "bg-white border-2 border-amber-400 rounded"}>
 
       {/* Toggle header */}
       <button
-        className="w-full flex items-center justify-between px-4 py-3 hover:bg-amber-50 transition-colors text-left"
+        className={`w-full flex items-center justify-between px-4 py-3 transition-colors text-left ${embedded ? "cursor-default" : "hover:bg-amber-50"}`}
+        disabled={embedded}
         onClick={() => setOpen((v) => !v)}
       >
         <div>
@@ -604,7 +608,7 @@ td:last-child{text-align:right;white-space:nowrap}
             Bilanz + GuV · <LawLink law="§§ 242–256a HGB" href="https://www.gesetze-im-internet.de/hgb/__242.html" /> · Kleinstkapitalgesellschaft (<LawLink law="§ 267a HGB" href="https://www.gesetze-im-internet.de/hgb/__267a.html" />)
           </p>
         </div>
-        <IconChevronDown className={`w-4 h-4 text-black shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+        {!embedded && <IconChevronDown className={`w-4 h-4 text-black shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />}
       </button>
 
       {open && (

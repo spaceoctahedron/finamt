@@ -37,6 +37,8 @@ type Props = {
   /** Hidden returns the user opted to show (keys of FREELANCE_HIDDEN_RETURNS). */
   extraReturns?:      string[];
   onToggleExtraReturn?: (key: string) => void;
+  /** Individual return panels rendered as tabs next to the overview grid. */
+  tabs?:              { key: string; label: string; content: ReactNode }[];
 };
 
 // Annual return definitions (excluding JA which has two rows)
@@ -64,11 +66,18 @@ export const FREELANCE_HIDDEN_RETURNS: { key: string; abbr: string; labelKey: st
 
 const annualRowByKey = (k: string) => ANNUAL_RETURN_KEYS.find(r => r.key === k)!;
 
-export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPath, refreshKey = 0, extraReturns = [], onToggleExtraReturn }: Props) {
+export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPath, refreshKey = 0, extraReturns = [], onToggleExtraReturn, tabs = [] }: Props) {
   const { t } = useTranslation();
   const currentYear = new Date().getFullYear();
 
   const [open,        setOpen]        = useState(true);
+  const [tabState,    setTabState]    = useState("overview");
+  const [visited,     setVisited]     = useState<Set<string>>(new Set());
+  const activeTab = tabState === "overview" || tabs.some(tb => tb.key === tabState) ? tabState : "overview";
+  const selectTab = (key: string) => {
+    setTabState(key);
+    setVisited(prev => (prev.has(key) ? prev : new Set(prev).add(key)));
+  };
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [saving,      setSaving]      = useState<string | null>(null);
   const [localStart,  setLocalStart]  = useState("");
@@ -708,10 +717,29 @@ export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPa
         <IconChevronDown className={`w-4 h-4 text-black shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
-      {open && (
+      {open && tabs.length > 0 && (
+        <div className="border-t border-amber-200 px-4 py-3 flex flex-wrap gap-2">
+          {[{ key: "overview", label: t("returns.tab_overview") }, ...tabs].map(tb => (
+            <button
+              key={tb.key}
+              type="button"
+              onClick={() => selectTab(tb.key)}
+              className={`px-4 py-1.5 text-xs font-black uppercase tracking-wider border-2 rounded transition-colors cursor-pointer ${
+                activeTab === tb.key
+                  ? "bg-black text-amber-400 border-black"
+                  : "bg-white text-black border-amber-400 hover:bg-amber-50"
+              }`}
+            >
+              {tb.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {open && activeTab === "overview" && (
         <div className="border-t border-amber-200 p-4 flex flex-col gap-4">
 
-          {/* ── Setup prompts ─────────────────────────────────────────── */}
+          {/* Setup prompts */}
           {(!startYear || !ustvFreq) && (
           <div className="flex flex-wrap gap-x-8 gap-y-4 items-center border border-amber-200 bg-amber-50 rounded p-3">
 
@@ -890,6 +918,15 @@ export function ReturnsOverview({ taxpayer, onUpdateTaxpayer, apiBase = "", dbPa
 
         </div>
       )}
+
+      {/* Return tabs — mounted on first visit, then kept (hidden) to preserve their state */}
+      {open && tabs.map(tb => (
+        (activeTab === tb.key || visited.has(tb.key)) && (
+          <div key={tb.key} className={activeTab === tb.key ? "border-t border-amber-200" : "hidden"}>
+            {tb.content}
+          </div>
+        )
+      ))}
     </div>
   );
 }

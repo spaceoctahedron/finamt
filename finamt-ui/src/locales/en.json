@@ -1,4 +1,13 @@
 {
+  "agent": {
+    "model_info_title": "Which models can I use?",
+    "model_info_presets": "mistral:7b and qwen2.5 are built in. On Apple Silicon they run as 4-bit MLX builds (about 4 GB). On Windows / Linux the same names load the original HuggingFace models instead (about 15 GB, not MLX). Downloaded automatically on first use, offline afterwards.",
+    "model_info_custom": "Custom: enter a HuggingFace repo ID (owner/name). No Ollama tags such as llama3.2:latest.",
+    "model_info_mac": "Mac (Apple Silicon): use an MLX build, e.g. mlx-community/Llama-3.2-3B-Instruct-4bit.",
+    "model_info_win": "Windows / Linux: MLX is not available. Use a regular Transformers model, e.g. Qwen/Qwen2.5-3B-Instruct. A 7B model needs an NVIDIA GPU (about 16 GB VRAM, or 4-bit with bitsandbytes) or about 30 GB RAM on the CPU, where it is very slow.",
+    "model_info_requirements": "The model must be a chat/instruct text model. Gated models (e.g. meta-llama) require a HuggingFace login.",
+    "model_custom_placeholder": "e.g. mlx-community/Llama-3.2-3B-Instruct-4bit"
+  },
   "header": {
     "subtitle": "a Python library for extracting key information from receipts and preparing essential German tax return statements"
   },
@@ -803,6 +812,7 @@
     "legend_pending": "Pending \u2014 click to mark as submitted",
     "hidden_toggle": "{{count}} hidden due to your legal form",
     "hidden_toggle_none": "All additional returns shown",
+    "tab_overview": "Overview",
     "hidden_title": "Hidden due to your legal form ({{rechtsform}})",
     "hidden_hint": "Tick a return to show it in the overview and on the page.",
     "hidden_ja": "Annual accounts (balance sheet + P&L)",
