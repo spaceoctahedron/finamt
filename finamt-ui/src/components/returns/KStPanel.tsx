@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { IconChevronDown, IconInfo, IconSend, IconCheck, IconClose, IconWarning, IconXml, IconCopy, IconDownload } from "../../constants/icons";
+import { IconChevronDown, IconInfo, IconSend, IconCheck, IconClose, IconWarning, IconXml, IconCopy, IconDownload, IconPlusCircle, IconDelete } from "../../constants/icons";
 import type { Receipt, PeriodFilter, TaxpayerProfile, ElsterSettings } from "../Sidebar";
 import { CASHFLOW_ONLY_CATS, EMPTY_ELSTER } from "../Sidebar";
 import { LawLink, ElsterTip } from "./shared";
@@ -53,6 +53,31 @@ function KRow({
   );
 }
 
+type ShareholderRow = {
+  name: string; street: string; postal_code: string; city: string; share_percent: string;
+};
+
+const EMPTY_SHAREHOLDER: ShareholderRow = { name: "", street: "", postal_code: "", city: "", share_percent: "100" };
+
+/** Split a stored "12435 Berlin" string into postcode and city. */
+function splitPostalCity(s: string): { postal_code: string; city: string } {
+  const m = (s ?? "").trim().match(/^(\d{4,5})\s*(.*)$/);
+  return m ? { postal_code: m[1], city: m[2] } : { postal_code: "", city: (s ?? "").trim() };
+}
+
+/** Equal percentage split among n shareholders. */
+function equalShares(n: number): { share_percent: string } {
+  return { share_percent: String(Math.round((100 / n) * 100) / 100) };
+}
+
+/** Parse a user-entered number (accepts "25.000,50" and "25000.5"). */
+function parseNum(s: string): number {
+  const t = s.trim();
+  if (!t) return 0;
+  const n = t.includes(",") ? Number(t.replace(/\./g, "").replace(",", ".")) : Number(t);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function KStPanel({
   allReceipts, period, taxpayer, onEditTaxpayer,
   apiBase = "", dbPath, elsterSettings = EMPTY_ELSTER, onSubmissionChange, embedded = false,
@@ -75,6 +100,8 @@ export function KStPanel({
   // ── ELSTER submission state ────────────────────────────────────────
   const [elsterOpen,       setElsterOpen]       = useState(false);
   const [useTest,          setUseTest]          = useState(true);
+  /** Mode the currently shown result was produced in (null = no result). */
+  const [resultWasTest,    setResultWasTest]    = useState<boolean | null>(null);
   const [submitting,       setSubmitting]       = useState(false);
   const [validating,       setValidating]       = useState(false);
   const [submitError,      setSubmitError]      = useState<string | null>(null);
@@ -90,6 +117,87 @@ export function KStPanel({
   const [alreadySubmittedReal, setAlreadySubmittedReal] = useState<ExistingSubmission | null>(null);
   const [confirmResubmit,      setConfirmResubmit]      = useState(false);
 
+  // ── Anteilseigner (KSt 1) — stored in the project DB ───────────────
+  const [shareholders,  setShareholders]  = useState<ShareholderRow[]>([]);
+  const [shSaving,      setShSaving]      = useState(false);
+  const [shSaved,       setShSaved]       = useState(false);
+
+  useEffect(() => {
+    const qs = dbPath ? `?db=${encodeURIComponent(dbPath)}` : "";
+    fetch(`${apiBase}/tax/kst/shareholders${qs}`)
+      .then(r => r.ok ? r.json() : null)
+      .then((d: { shareholders?: Array<{ name: string; street: string; postal_city: string; share_amount: number; share_percent: number }> } | null) => {
+        if (!d?.shareholders) return;
+        setShareholders(d.shareholders.map(s => ({
+          name: s.name, street: s.street, ...splitPostalCity(s.postal_city),
+          share_percent: s.share_percent ? String(s.share_percent) : "",
+        })));
+      })
+      .catch(() => {});
+  }, [apiBase, dbPath]);
+
+  const shareholdersPayload = shareholders
+    .filter(s => s.name.trim())
+    .map(s => ({
+      name: s.name.trim(), street: s.street.trim(), postal_city: `${s.postal_code.trim()} ${s.city.trim()}`.trim(),
+      share_amount: 0, share_percent: parseNum(s.share_percent),
+    }));
+
+  function updateShareholder(i: number, patch: Partial<ShareholderRow>) {
+    setShSaved(false);
+    setShareholders(rows => rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  }
+
+  /** True when all rows carry the same (auto-computed) amount and percent, i.e. were not hand-edited. */
+  function isEqualSplit(rows: ShareholderRow[]): boolean {
+    return rows.length > 0 && rows.every(r => r.share_percent === rows[0].share_percent);
+  }
+
+  function addShareholder() {
+    setShSaved(false);
+    setShareholders(rows => {
+      const n = rows.length + 1;
+      if (rows.length === 0) {
+        return [{ ...EMPTY_SHAREHOLDER, ...equalShares(1) }];
+      }
+      // Rows still on an equal split -> re-split the capital among all n shareholders
+      if (isEqualSplit(rows)) {
+        const share = equalShares(n);
+        return [...rows, { ...EMPTY_SHAREHOLDER }].map(r => ({ ...r, ...share }));
+      }
+      return [...rows, { ...EMPTY_SHAREHOLDER, share_percent: "" }];
+    });
+  }
+
+  function removeShareholder(i: number) {
+    setShSaved(false);
+    setShareholders(rows => {
+      const next = rows.filter((_, idx) => idx !== i);
+      if (next.length > 0 && isEqualSplit(rows)) {
+        const share = equalShares(next.length);
+        return next.map(r => ({ ...r, ...share }));
+      }
+      return next;
+    });
+  }
+
+  async function saveShareholders() {
+    setShSaving(true);
+    try {
+      const qs = dbPath ? `?db=${encodeURIComponent(dbPath)}` : "";
+      const res = await fetch(`${apiBase}/tax/kst/shareholders${qs}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shareholders: shareholdersPayload }),
+      });
+      setShSaved(res.ok);
+    } catch {
+      setShSaved(false);
+    } finally {
+      setShSaving(false);
+    }
+  }
+
   const derivedBundeslandKz = bundeslandKzFromState(taxpayer?.state);
   const derivedFinanzamtNr  = finanzamtNrFromSteuernummer(taxpayer?.tax_number, taxpayer?.state);
 
@@ -99,7 +207,7 @@ export function KStPanel({
   // Reset ELSTER state on project / year change
   useEffect(() => {
     setTransferticket(null); setSubmitError(null); setValidateMsg(null);
-    setSavedXmlFilename(null); setAlreadySubmittedReal(null);
+    setSavedXmlFilename(null); setAlreadySubmittedReal(null); setResultWasTest(null);
   }, [apiBase, dbPath, year]);
 
   // Load existing real-submission status
@@ -208,6 +316,10 @@ export function KStPanel({
           zve_override:  zveForApi,
           company_name:  taxpayer?.name || undefined,
           rechtsform:    taxpayer?.rechtsform || undefined,
+          shareholders:  shareholdersPayload.length ? shareholdersPayload : undefined,
+          stammkapital:  nennkapital,
+          eigenkapital:  eigenkapitalApprox,
+          einlagekonto:  einlagekontoAnfang,
         }),
       });
       if (!res.ok) {
@@ -231,6 +343,7 @@ export function KStPanel({
     setConfirmResubmit(false);
     try {
       const qs  = dbPath ? `?db=${encodeURIComponent(dbPath)}` : "";
+      if (shareholdersPayload.length > 0 && !shSaved) await saveShareholders();
       const res = await fetch(`${apiBase}/tax/kst/submit${qs}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -246,6 +359,10 @@ export function KStPanel({
           zve_override:  zveForApi,
           company_name:  taxpayer?.name || undefined,
           rechtsform:    taxpayer?.rechtsform || undefined,
+          shareholders:  shareholdersPayload.length ? shareholdersPayload : undefined,
+          stammkapital:  nennkapital,
+          eigenkapital:  eigenkapitalApprox,
+          einlagekonto:  einlagekontoAnfang,
         }),
       });
       const data = await res.json();
@@ -253,6 +370,7 @@ export function KStPanel({
       if (isSend) {
         const tk = data.telenummer ?? "✓ OK";
         setTransferticket(tk);
+        setResultWasTest(useTest);
         if (data.xml_filename) setSavedXmlFilename(data.xml_filename);
         if (!useTest) setAlreadySubmittedReal({ submitted_at: new Date().toISOString(), telenummer: tk, xml_filename: data.xml_filename });
         onSubmissionChange?.();
@@ -394,18 +512,6 @@ export function KStPanel({
                   tip={<ElsterTip lines={[
                     t("dashboard.kst_kst1_z17a_note"),
                     t("dashboard.kst_kst1_z17a_note_2"),
-                  ]} />}
-                />
-
-                {/* 8 — Anteilseigner */}
-                <ZveSubHeader title={t("dashboard.kst_kst1_anteilseigner_title")} />
-                <KRow
-                  label={t("dashboard.kst_kst1_anteilseigner_row")}
-                  value={t("dashboard.kst_manual_entry")}
-                  dim
-                  tip={<ElsterTip lines={[
-                    t("dashboard.kst_kst1_anteilseigner_note"),
-                    t("dashboard.kst_kst1_anteilseigner_note_2"),
                   ]} />}
                 />
 
@@ -841,7 +947,12 @@ export function KStPanel({
                   <input
                     type="checkbox"
                     checked={useTest}
-                    onChange={e => setUseTest(e.target.checked)}
+                    onChange={e => {
+                      setUseTest(e.target.checked);
+                      // A previous result belongs to the other mode — never show it as if it were new.
+                      setTransferticket(null); setSavedXmlFilename(null);
+                      setSubmitError(null); setValidateMsg(null); setResultWasTest(null);
+                    }}
                     className="accent-amber-500"
                   />
                   <span className="text-black">Testmodus (nicht rechtswirksam)</span>
@@ -888,6 +999,43 @@ export function KStPanel({
                   </div>
                 )}
 
+                {/* Anteilseigner (KSt 1) — required for Kapitalgesellschaften */}
+                <div className={`flex flex-col gap-2 border-2 rounded p-2 ${shareholdersPayload.length === 0 ? "border-red-700 bg-white" : "border-black bg-amber-50"}`}>
+                  <p className="text-[11px] font-black text-black uppercase tracking-wider">{t("dashboard.kst_kst1_anteilseigner_title")}</p>
+                  <p className="text-[10px] font-mono text-black/70">{t("dashboard.kst_shareholders_hint")}</p>
+                  {shareholders.map((s, i) => (
+                    <div key={i} className="grid grid-cols-12 gap-1 items-center">
+                      <input className="col-span-3 border-2 border-black rounded px-1 py-0.5 text-xs font-mono bg-white" placeholder={t("dashboard.kst_shareholder_name")} value={s.name} onChange={e => updateShareholder(i, { name: e.target.value })} />
+                      <input className="col-span-3 border-2 border-black rounded px-1 py-0.5 text-xs font-mono bg-white" placeholder={t("dashboard.kst_shareholder_street")} value={s.street} onChange={e => updateShareholder(i, { street: e.target.value })} />
+                      <input className="col-span-1 border-2 border-black rounded px-1 py-0.5 text-xs font-mono bg-white" placeholder={t("dashboard.kst_shareholder_postal_code")} value={s.postal_code} onChange={e => updateShareholder(i, { postal_code: e.target.value })} />
+                      <input className="col-span-2 border-2 border-black rounded px-1 py-0.5 text-xs font-mono bg-white" placeholder={t("dashboard.kst_shareholder_city")} value={s.city} onChange={e => updateShareholder(i, { city: e.target.value })} />
+                      <input className="col-span-2 border-2 border-black rounded px-1 py-0.5 text-xs font-mono text-right bg-white" placeholder="%" value={s.share_percent} onChange={e => updateShareholder(i, { share_percent: e.target.value })} />
+                      <button type="button" className="col-span-1 flex justify-center text-black hover:text-red-700" onClick={() => removeShareholder(i)} aria-label={t("dashboard.kst_shareholder_remove")}>
+                        <IconDelete className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-[11px] font-black text-black border-2 border-black rounded px-2 py-1 bg-amber-400 hover:bg-amber-500"
+                      onClick={addShareholder}
+                    >
+                      <IconPlusCircle className="w-4 h-4" />{t("dashboard.kst_shareholder_add")}
+                    </button>
+                    {shareholders.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={shSaving}
+                        className="inline-flex items-center gap-1 text-[11px] font-black text-black border-2 border-black rounded px-2 py-1 bg-white hover:bg-amber-50 disabled:opacity-50"
+                        onClick={saveShareholders}
+                      >
+                        {shSaved ? <IconCheck className="w-4 h-4" /> : null}{t("dashboard.kst_shareholder_save")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 {/* Actions */}
                 <div className="flex gap-2 pt-0.5 flex-wrap">
                   <button
@@ -930,7 +1078,7 @@ export function KStPanel({
                   <div className="text-[11px] text-black bg-amber-400 border-2 border-amber-500 rounded p-2.5 flex flex-col gap-1 shadow-[2px_2px_0_#000]">
                     <div className="flex items-center gap-1.5 font-black">
                       <IconCheck className="w-4 h-4 shrink-0" />
-                      {useTest ? "Test-Übermittlung erfolgreich — nicht ans Finanzamt gesendet" : "Erfolgreich an das Finanzamt übermittelt"}
+                      {resultWasTest ? "Test-Übermittlung erfolgreich — nicht ans Finanzamt gesendet" : "Erfolgreich an das Finanzamt übermittelt"}
                     </div>
                     <div className="font-mono text-[10px]">Telenummer: <strong>{transferticket}</strong></div>
                     {savedXmlFilename && (

@@ -59,6 +59,52 @@ def _r2(d: Decimal) -> Decimal:
     return d.quantize(_TWO, rounding=ROUND_HALF_UP)
 
 
+@dataclass
+class KStShareholder:
+    """
+    One Anteilseigner (shareholder) of a Kapitalgesellschaft, for Anlage KSt 1 (Zeilen 20 ff.).
+
+    Parameters
+    ----------
+    name:
+        Full name (natural person: first name + last name).
+    street:
+        Street and house number.
+    postal_city:
+        Postal code and city of residence, e.g. "10115 Berlin".
+    share_amount:
+        Nominal amount of the participation in EUR (e.g. 25000).
+    share_percent:
+        Participation in percent (e.g. 100 or 33.3333).
+    tax_id:
+        Optional 11-digit Identifikationsnummer.
+    """
+
+    name: str
+    street: str
+    postal_city: str
+    share_amount: Decimal = field(default_factory=Decimal)
+    share_percent: Decimal = field(default_factory=lambda: Decimal("100"))
+    tax_id: str = ""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.share_amount, Decimal):
+            self.share_amount = Decimal(str(self.share_amount))
+        if not isinstance(self.share_percent, Decimal):
+            self.share_percent = Decimal(str(self.share_percent))
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "KStShareholder":
+        return cls(
+            name=str(d.get("name") or ""),
+            street=str(d.get("street") or ""),
+            postal_city=str(d.get("postal_city") or d.get("city") or ""),
+            share_amount=Decimal(str(d.get("share_amount") or 0)),
+            share_percent=Decimal(str(d.get("share_percent") or 100)),
+            tax_id=str(d.get("tax_id") or ""),
+        )
+
+
 def _r0(d: Decimal) -> Decimal:
     """Round down to whole euros (ELSTER convention for tax bases)."""
     return d.quantize(_ONE, rounding=ROUND_DOWN)
@@ -110,8 +156,22 @@ class KStReport:
     soli_rate: Decimal = field(default_factory=lambda: SOLI_RATE)
     prepayments: Decimal = field(default_factory=Decimal)
     is_berichtigung: bool = False
+    # Anteilseigner (mandatory for GmbH / UG / AG / eG)
+    shareholders: list[KStShareholder] = field(default_factory=list)
+    # Anlage KSt 1 F (steuerliches Einlagekonto), whole euros
+    stammkapital: Decimal = field(default_factory=Decimal)
+    eigenkapital: Decimal = field(default_factory=Decimal)
+    einlagekonto: Decimal = field(default_factory=Decimal)
 
     def __post_init__(self) -> None:
+        self.shareholders = [
+            s if isinstance(s, KStShareholder) else KStShareholder.from_dict(s)
+            for s in self.shareholders
+        ]
+        for _f in ("stammkapital", "eigenkapital", "einlagekonto"):
+            _v = getattr(self, _f)
+            if not isinstance(_v, Decimal):
+                setattr(self, _f, Decimal(str(_v)))
         # Coerce numeric fields to Decimal
         if not isinstance(self.zvE, Decimal):
             self.zvE = Decimal(str(self.zvE))
@@ -212,6 +272,10 @@ def generate_kst(
     kst_rate: Decimal | float | str = KST_RATE,
     soli_rate: Decimal | float | str = SOLI_RATE,
     is_berichtigung: bool = False,
+    shareholders: list[KStShareholder | dict] | None = None,
+    stammkapital: Decimal | int | float | str = 0,
+    eigenkapital: Decimal | int | float | str = 0,
+    einlagekonto: Decimal | int | float | str = 0,
 ) -> KStReport:
     """
     Create a :class:`KStReport` from basic annual figures.
@@ -248,4 +312,8 @@ def generate_kst(
         soli_rate=Decimal(str(soli_rate)),
         prepayments=Decimal(str(prepayments)),
         is_berichtigung=is_berichtigung,
+        shareholders=list(shareholders or []),
+        stammkapital=Decimal(str(stammkapital)),
+        eigenkapital=Decimal(str(eigenkapital)),
+        einlagekonto=Decimal(str(einlagekonto)),
     )

@@ -29,7 +29,7 @@ An agentic Python library for extracting structured data from receipts and invoi
 - **Local-First** — Everything runs completely offline; models are auto-downloaded from HuggingFace and cached locally, data is stored in a local database
 - **4-Agent Pipeline** — Sequential specialised agents for metadata, counterparty, amounts, and line items; short focused prompts for reliable local model performance
 - **Web UI** — Full browser interface for uploading, reviewing, editing, and managing receipts and invoices and preparing tax returns
-- **ELSTER submission** — Annual Umsatzsteuererklärung (USt), E-Bilanz, and UStVA submitted directly to the Finanzamt via the official ERiC library; confirmed working end-to-end with a formal Finanzamt acknowledgement
+- **ELSTER submission** — Annual Umsatzsteuererklärung (USt), E-Bilanz, UStVA and Körperschaftsteuererklärung (KSt 1, incl. Anteilseigner and Einlagekonto; assessment years 2023–2025) submitted directly to the Finanzamt via the official ERiC library; confirmed working end-to-end with a formal Finanzamt acknowledgement
 
 ## Tech Stack
 
@@ -384,14 +384,14 @@ Every receipt is tagged with a category and optional subcategory. Categories map
 - [x] ELSTER dry-run / test-server validation before live submission
 
 **ELSTER transmission**
-- [x] UStVA — ELSTER XML builder + Kennzahlen mapper + RSA signing + HTTP submission
 - [x] E-Bilanz — XBRL instance document (HGB taxonomy v6, MicroBilG schema)
 - [x] E-Bilanz — ERiC ctypes bridge for actual transmission
 - [x] USt — ELSTER XML builder + ERiC ctypes submission (confirmed end-to-end)
 - [x] UStVA — ELSTER XML builder + ERiC ctypes submission (confirmed end-to-end)
-- [ ] KSt — ELSTER XML builder
+- [x] KSt — ELSTER XML builder (E30, Datenartversion `KSt_30_<year>`) + ERiC ctypes submission for assessment years 2023–2025, incl. Anteilseigner (shareholders), Anlage KSt 1 F (Einlagekonto), loss and profit cases; limited to the years covered by the installed ERiC plugins
 - [ ] GewSt — ELSTER XML builder
-- [ ] EÜR, ESt — ELSTER XML builder
+- [ ] EÜR — ELSTER XML builder
+- [ ] ESt — ELSTER XML builder
 
 
 ## Contributing

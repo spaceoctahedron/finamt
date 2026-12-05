@@ -1,5 +1,30 @@
 # Changelog
 
+## Version 0.29.0 (2026-12-05)
+
+### Added
+
+- **KSt shareholders (Anteilseigner)** — the KSt panel has an editor for the shareholders of a GmbH / UG / AG (name, street, PLZ, Wohnort, percentage), placed directly above the validate / submit buttons. The list is stored in the project database, saved automatically before validating or submitting, and transmitted with the return; if the editor is empty, the saved list is used. Adding or removing a shareholder re-splits the percentages equally (100, 50 / 50, 33.33 each) until a value is edited by hand. The EUR amount of each holding is derived from the Stammkapital and the percentage. New endpoints `GET` / `PUT /tax/kst/shareholders`; `POST /tax/kst/submit` and `/tax/kst/xml` accept optional `shareholders`, `stammkapital`, `eigenkapital` and `einlagekonto`. New `KStShareholder` dataclass in `finamt.tax.kst`; `generate_kst()` takes `shareholders`, `stammkapital`, `eigenkapital` and `einlagekonto`. New i18n keys `dashboard.kst_shareholder_*` (en, de).
+- **KSt 1 F (Einlagekonto)** — for corporations the E30 now includes the Anlage KSt 1 F with Anfangs-/Endbestand and the ausschüttbarer Gewinn, and the "Erklärung zur gesonderten Feststellung des Einlagekontos" flag on KSt 1.
+
+### Fixed
+
+- **ERiC 610201105 "Cannot load certificate"** — `~` and relative certificate paths are now expanded and resolved before they reach ERiC; a missing file raises a clear `FileNotFoundError`. This covers every ERiC submission (UStVA, USt, KSt, E-Bilanz).
+- **ERiC 610001042 (unknown Datenartversion) on KSt** — the Datenartversion is now `KSt_30_<year>` instead of `KSt_<year>`, matching the ERiC KSt plugins.
+- **ERiC 610001002 (Plausibilitätsprüfung) on KSt** — the E30 payload was rebuilt against the ERiC schema (`KSt1`, `GK`, `ZVE`, `Verluste`, `WA`, `KSt1F` with the official field codes). It now declares Ort der Geschäftsleitung and des Sitzes, the § 8 Abs. 9 KStG answer, the Rechtsform code, the Gewerbebetrieb result, a loss with explicit Verlustrücktrag 0, and the shareholder list. Validated locally with ERiC for 2023–2025 (profit, zero, loss). The invented Soli / Vorauszahlungen / Abschluss blocks were removed, since they are not part of the E30.
+- **Clear KSt errors** — a missing company city, an unsupported Rechtsform, a missing shareholder list for a Kapitalgesellschaft or a missing Stammkapital now fails with an explicit message instead of an ERiC plausibility error.
+- **ERiC 610001042 for years without a plugin** — KSt validation and submission check the installed ERiC plugins first. An assessment year without a `checkKSt_<year>` plugin (e.g. 2026 with ERiC 43.4.6, which supports 2015-2025) now returns `ERIC_PLUGIN_MISSING` with the supported year range instead of the cryptic ERiC error.
+- **KSt result banner after switching test mode** — the success banner took its heading from the current state of the "Testmodus" checkbox, so unticking it turned a leftover test result into "Erfolgreich an das Finanzamt übermittelt" although nothing was sent. The banner now follows the mode the result was produced in, and toggling test mode clears the previous result, error and validation message.
+- **Dev server proxy** — the Vite dev server now also forwards `/projects`, `/config`, `/counterparties`, `/databases`, `/fx-rate`, `/geocode-cache` and `/health` to the backend; before, the project picker showed "Server nicht erreichbar" under `npm run dev`.
+
+### Removed
+
+- **Manual-entry notes for KSt Abschnitt 8** — the outdated "enter the shareholders manually in ELSTER via Weitere Daten hinzufügen" texts are gone (`dashboard.kst_kst1_anteilseigner_row`, `_note`, `_note_2`), since the shareholders are now transmitted with the return.
+
+### Notes
+
+- The field layout was taken from the 2023 E30 schema documentation; check the 2024 and 2025 layouts before a real filing. Einlagekonto and "unchanged vs. prior year" values are derived or defaulted and should be verified against the actual accounts.
+
 ## Version 0.28.0 (2026-12-05)
 
 ### Changed

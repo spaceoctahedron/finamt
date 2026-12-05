@@ -331,6 +331,14 @@ class EricSession:
         -------
         (handle, pin_support_info)
         """
+        # ERiC does not expand "~" or relative paths; resolve them here.
+        from pathlib import Path as _Path
+
+        resolved = _Path(path).expanduser().resolve()
+        if not resolved.is_file():
+            raise FileNotFoundError(f"ELSTER certificate not found: {resolved}")
+        path = str(resolved)
+
         h_token = EricZertifikatHandle(0)
         pin_support = c_uint32(0)
         rc = self._lib.EricGetHandleToCertificate(byref(h_token), byref(pin_support), _enc(path))

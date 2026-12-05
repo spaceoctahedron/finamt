@@ -27,6 +27,13 @@ export default defineConfig({
       "/receipts": "http://127.0.0.1:8000",
       "/settings": "http://127.0.0.1:8000",
       "/submissions": "http://127.0.0.1:8000",
+      "/projects": "http://127.0.0.1:8000",
+      "/config": "http://127.0.0.1:8000",
+      "/counterparties": "http://127.0.0.1:8000",
+      "/databases": "http://127.0.0.1:8000",
+      "/fx-rate": "http://127.0.0.1:8000",
+      "/geocode-cache": "http://127.0.0.1:8000",
+      "/health": "http://127.0.0.1:8000",
     },
   },
 })

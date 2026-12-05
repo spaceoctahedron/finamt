@@ -1982,6 +1982,57 @@ class KStSubmitRequest(BaseModel):
     house_number: str = ""
     postal_code: str = ""
     city: str = ""
+    # Anteilseigner (KSt 1) and Einlagekonto inputs (KSt 1 F). When ``shareholders`` is
+    # omitted, the list stored via PUT /tax/kst/shareholders is used.
+    shareholders: list[dict] | None = None
+    stammkapital: float = 0.0
+    eigenkapital: float = 0.0
+    einlagekonto: float = 0.0
+
+
+class KStShareholdersBody(BaseModel):
+    shareholders: list[dict]
+
+
+@app.get("/tax/kst/shareholders", tags=["tax"])
+def get_kst_shareholders(db: str | None = Query(default=None)):
+    """Return the stored Anteilseigner list used for the KSt return."""
+    layout = _resolve_layout(db)
+    if not layout.db_path.exists():
+        return {"shareholders": []}
+    with _repo(layout.db_path) as _r:
+        return {"shareholders": _r.get_metadata("kst_shareholders") or []}
+
+
+@app.put("/tax/kst/shareholders", tags=["tax"])
+def put_kst_shareholders(body: KStShareholdersBody, db: str | None = Query(default=None)):
+    """Store the Anteilseigner list (name, street, postal_city, share_amount, share_percent)."""
+    layout = _resolve_layout(db)
+    layout.create_dirs()
+    clean = [
+        {
+            "name": str(s.get("name") or "").strip(),
+            "street": str(s.get("street") or "").strip(),
+            "postal_city": str(s.get("postal_city") or "").strip(),
+            "share_amount": float(s.get("share_amount") or 0),
+            "share_percent": float(s.get("share_percent") or 0),
+            "tax_id": str(s.get("tax_id") or "").strip(),
+        }
+        for s in body.shareholders
+        if str(s.get("name") or "").strip()
+    ]
+    with _repo(layout.db_path) as _r:
+        _r.set_metadata("kst_shareholders", clean)
+    return {"shareholders": clean}
+
+
+def _kst_shareholders(body: "KStSubmitRequest", db_path) -> list[dict]:
+    if body.shareholders is not None:
+        return body.shareholders
+    if db_path.exists():
+        with _repo(db_path) as _r:
+            return _r.get_metadata("kst_shareholders") or []
+    return []
 
 
 @app.post("/tax/kst/submit", tags=["tax"])
@@ -2123,6 +2174,10 @@ def post_kst_submit(
         year=year,
         zvE=zve,
         prepayments=_Decimal(str(body.prepayments)),
+        shareholders=_kst_shareholders(body, db_path),
+        stammkapital=_Decimal(str(body.stammkapital)),
+        eigenkapital=_Decimal(str(body.eigenkapital)),
+        einlagekonto=_Decimal(str(body.einlagekonto)),
     )
 
     elster_cfg = ElsterConfig(
@@ -2294,6 +2349,10 @@ def post_kst_xml(
         year=year,
         zvE=zve,
         prepayments=_Decimal(str(body.prepayments)),
+        shareholders=_kst_shareholders(body, db_path),
+        stammkapital=_Decimal(str(body.stammkapital)),
+        eigenkapital=_Decimal(str(body.eigenkapital)),
+        einlagekonto=_Decimal(str(body.einlagekonto)),
     )
 
     elster_cfg = ElsterConfig(

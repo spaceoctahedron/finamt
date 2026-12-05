@@ -29,7 +29,7 @@ Eine agentische Python-Bibliothek zur strukturierten Extraktion von Daten aus Be
 - **Lokal & Offline** — Alles läuft vollständig offline; Modelle werden automatisch von HuggingFace heruntergeladen und lokal gecacht, Daten werden in einer lokalen Datenbank gespeichert
 - **4-Agenten-Pipeline** — Vier sequenzielle, spezialisierte Agenten für Metadaten, Geschäftspartner, Beträge und Positionen; kurze, fokussierte Prompts für zuverlässige Leistung mit lokalen Modellen
 - **Web-Oberfläche** — Vollständige Browseroberfläche zum Hochladen, Prüfen, Bearbeiten und Verwalten von Belegen
-- **ELSTER-Übermittlung** — Umsatzsteuerjahreserklärung (USt 2A), E-Bilanz und UStVA werden direkt über die offizielle ERiC-Bibliothek ans Finanzamt übermittelt; Ende-zu-Ende-Funktionalität durch Eingangsbestätigung des Finanzamts belegt
+- **ELSTER-Übermittlung** — Umsatzsteuerjahreserklärung (USt 2A), E-Bilanz, UStVA und Körperschaftsteuererklärung (KSt 1, inkl. Anteilseigner und Einlagekonto; Veranlagungsjahre 2023–2025) werden direkt über die offizielle ERiC-Bibliothek ans Finanzamt übermittelt; Ende-zu-Ende-Funktionalität durch Eingangsbestätigung des Finanzamts belegt
 
 ## Technologie-Stack
 
@@ -385,7 +385,7 @@ Jeder Beleg wird mit einer Kategorie und einer optionalen Unterkategorie versehe
 - [x] E-Bilanz — ERiC-ctypes-Brücke für die eigentliche Übermittlung
 - [x] USt — ELSTER-XML-Generator + ERiC-ctypes-Übermittlung (Ende-zu-Ende bestätigt)
 - [x] UStVA — ELSTER-XML-Generator + ERiC-ctypes-Übermittlung (Ende-zu-Ende bestätigt)
-- [ ] KSt — ELSTER-XML-Generator
+- [x] KSt — ELSTER-XML-Generator (E30, Datenartversion `KSt_30_<Jahr>`) + ERiC-ctypes-Übermittlung für die Veranlagungsjahre 2023–2025, inkl. Anteilseigner, Anlage KSt 1 F (Einlagekonto), Gewinn- und Verlustfall; begrenzt auf die Jahre, für die das installierte ERiC ein Plugin enthält
 - [ ] GewSt — ELSTER-XML-Generator
 - [ ] EÜR, ESt — ELSTER-XML-Generator
 

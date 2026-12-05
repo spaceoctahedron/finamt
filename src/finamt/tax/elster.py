@@ -123,6 +123,37 @@ NS = "http://www.elster.de/elsterxml/schema/v11"
 PRODUKT_NAME = "finamt"
 PRODUKT_VERSION = "0.1"
 
+# KSt E30 Rechtsform-Schlüssel (E8001105, Enum_RECHTSFORM_KOERPERSCHAFTEN) keyed by
+# lower-cased, space-stripped legal-form string.
+_KST_RECHTSFORM_CODES: dict[str, str] = {
+    "gmbh": "350",
+    "ug": "370",
+    "ug(haftungsbeschränkt)": "370",
+    "unternehmergesellschaft": "370",
+    "ag": "310",
+    "se": "360",
+    "kgaa": "320",
+    "eg": "460",
+    "e.g.": "460",
+    "ev": "520",
+    "e.v.": "520",
+    "verein": "520",
+    "stiftung": "540",
+}
+
+# Legal forms that must report Anteilseigner (KSt 1) and the Einlagekonto (KSt 1 F)
+_KST_KAPITALGES = {
+    "gmbh",
+    "ug",
+    "ug(haftungsbeschränkt)",
+    "unternehmergesellschaft",
+    "ag",
+    "se",
+    "kgaa",
+    "eg",
+    "e.g.",
+}
+
 # Länderkennzeichen (2-digit numeric) → ELSTER <Ziel> code for TransferHeader
 _BUNDESLAND_ZIEL: dict[str, str] = {
     "01": "SH",
@@ -967,45 +998,151 @@ class ElsterXMLBuilder:
         # Bescheid=2: no Bescheid download
         etree.SubElement(rueck, _e("Bescheid")).text = "2"
 
-        # ── KSt_1 — core body ─────────────────────────────────────────
-        # The E30 main data section is wrapped in a KSt_1 element.
-        # The mandatory Allgemein sub-section carries the company name / type.
-        kst1 = etree.SubElement(e30, _e("KSt_1"))
+        # ── KSt1 — mantle return (Mantelbogen) ────────────────────────
+        # Element/field names follow ERiC schema E30-<year>.xsd (verified
+        # against the 2023 schema documentation).
+        # The report's zvE is the net result of the (only) Gewerbebetrieb: positive =
+        # Gewinn, negative = Verlust.  It is carried through GK -> ZVE/SdE -> ZVE/GdE.
+        result = report.zvE.quantize(Decimal("1"), rounding=ROUND_DOWN)
 
-        allg = etree.SubElement(kst1, _e("Allgemein"))
-        # E4000901: Name / Firma der Körperschaft
-        etree.SubElement(allg, _e("E4000901")).text = (
-            report.company_name or ""
-        ).strip()[:45]
-        # E4001801: Rechtsform
-        etree.SubElement(allg, _e("E4001801")).text = report.rechtsform.strip()[:30]
-        # E4300001: Wirtschaftsjahr (Veranlagungszeitraum)
-        etree.SubElement(allg, _e("E4300001")).text = str(year)
+        def _sub(parent: etree._Element, *path: str, text: str | None = None) -> etree._Element:
+            """Create parent/p1/p2/... (reusing existing intermediate nodes); the last
+            element is always newly created.  Sets *text* on it when given."""
+            node = parent
+            for i, p in enumerate(path):
+                existing = node.find(_e(p)) if i < len(path) - 1 else None
+                node = existing if existing is not None else etree.SubElement(node, _e(p))
+            if text is not None:
+                node.text = text
+            return node
 
-        # ── Einkommen — taxable income ─────────────────────────────────
-        eink = etree.SubElement(kst1, _e("Einkommen"))
-        zvE = report.zvE.quantize(Decimal("1"), rounding=ROUND_DOWN)
-        # E4500001: Gesamtbetrag der Einkünfte / zu versteuerndes Einkommen
-        # Written as whole euros (Ganzzahl).  Negative value = Verlust (loss).
-        etree.SubElement(eink, _e("E4500001")).text = _int_str(zvE)
+        wj_von, wj_bis = f"01.01.{year}", f"31.12.{year}"
+        kapges = report.rechtsform.strip().lower().replace(" ", "") in _KST_KAPITALGES
 
-        # ── Steuerfestsetzung — tax computation ───────────────────────
-        stfest = etree.SubElement(kst1, _e("Steuerfestsetzung"))
-        # E4600001: Körperschaftsteuer (§ 23 KStG)
-        etree.SubElement(stfest, _e("E4600001")).text = _dec(report.kst)
-        # E4700001: Solidaritätszuschlag
-        etree.SubElement(stfest, _e("E4700001")).text = _dec(report.soli)
+        # ── KSt1 — Mantelbogen ────────────────────────────────────────
+        kst1 = etree.SubElement(e30, _e("KSt1"))
+        if kapges:
+            # E8000016: also a Erklärung zur gesonderten Feststellung des Einlagekontos (KSt 1 F)
+            _sub(kst1, "E8000016", text="X")
+        # E8000101: Bezeichnung der Körperschaft (max 103)
+        _sub(kst1, "Allgemein", "E8000101", text=(report.company_name or steuernr).strip()[:103])
 
-        # ── Vorauszahlungen / Abschlusszahlung ───────────────────────
-        if report.prepayments != 0:
-            vorz = etree.SubElement(kst1, _e("Vorauszahlungen"))
-            etree.SubElement(vorz, _e("E4800001")).text = _dec(report.prepayments)
+        # Steuerpflicht: Ort der Geschäftsleitung (§ 10 AO) and Ort des Sitzes (§ 11 AO)
+        city24 = (cfg.city or "").strip()[:24]
+        if not city24:
+            raise ValueError(
+                "KSt requires the place of management / registered seat: set the company city "
+                "(ElsterConfig.city / taxpayer profile)."
+            )
+        stpfl = _sub(kst1, "Steuerpflicht")
+        _sub(stpfl, "E8000501", text=city24)
+        _sub(stpfl, "E8000601", text=city24)
+        rf_code = _KST_RECHTSFORM_CODES.get(report.rechtsform.strip().lower().replace(" ", ""))
+        if rf_code is None:
+            raise ValueError(
+                f"Unsupported Rechtsform '{report.rechtsform}' for KSt E30 "
+                f"(supported: {', '.join(sorted(_KST_RECHTSFORM_CODES))})."
+            )
+        _sub(stpfl, "Rechtsform", "E8001105", text=rf_code)
 
-        # Verbleibende Zahllast / Erstattung
-        remaining = report.remaining
-        if remaining != 0:
-            abschl = etree.SubElement(kst1, _e("Abschluss"))
-            etree.SubElement(abschl, _e("E4900001")).text = _dec(remaining)
+        # Wirtschaftsjahr (TT.MM.JJJJ)
+        wj = _sub(kst1, "Wirtschaftsjahr")
+        _sub(wj, "E8002606", text=wj_von)
+        _sub(wj, "E8002607", text=wj_bis)
+
+        # Weiteres: E8001007 = 2 -> no § 8 Abs. 9 KStG / no Organgesellschaft
+        _sub(kst1, "Weiteres", "E8001007", text="2")
+
+        # Anteilseigner (Zeilen 20 ff.) — mandatory for Kapitalgesellschaften / Genossenschaften
+        if kapges:
+            if not report.shareholders:
+                raise ValueError(
+                    "KSt for a Kapitalgesellschaft requires at least one Anteilseigner "
+                    "(shareholder): provide name, address and participation."
+                )
+            ae = _sub(kst1, "AE")
+            for sh in report.shareholders[:99]:
+                einzel = _sub(ae, "Einzel")
+                _sub(einzel, "E8122111", text="2")  # unchanged vs. previous year
+                if sh.tax_id:
+                    _sub(einzel, "E8122110", text=sh.tax_id)
+                _sub(einzel, "E8122101", text=sh.name.strip()[:999])
+                _sub(einzel, "E8122102", text=sh.street.strip()[:999])
+                _sub(einzel, "E8122103", text=sh.postal_city.strip()[:999])
+                bes = _sub(einzel, "Besitzdauer")
+                # ERiC requires the EUR amount of the holding (rule 8912153). The user
+                # only enters the percentage; derive the amount from the Stammkapital.
+                amount = sh.share_amount
+                if not amount and report.stammkapital:
+                    amount = (report.stammkapital * sh.share_percent / Decimal("100")).quantize(Decimal("0.01"))
+                if not amount:
+                    raise ValueError(
+                        "KSt: the Stammkapital must be set in the taxpayer settings so the "
+                        "shareholding in EUR can be derived from the percentage."
+                    )
+                _sub(bes, "E8122104", text=_dec(amount))
+                _sub(bes, "E8122105", text=format(sh.share_percent.normalize(), "f").replace(".", ","))
+                _sub(bes, "E8122106", text=wj_von)
+                _sub(bes, "E8122107", text=wj_bis)
+            # E8122601: Angaben zu den Anteilseignern haben sich ggü. Vorjahr nicht geändert
+            _sub(ae, "Gesamt", "E8122601", text="2")
+
+        # ── GK — Anlage Gewerbebetrieb ────────────────────────────────
+        gk = _sub(e30, "GK")
+        _sub(gk, "WJ", text="WJ1")
+        _sub(gk, "Allgemein", "E8000201", text=wj_von)
+        _sub(gk, "Allgemein", "E8000202", text=wj_bis)
+        # Jahresüberschuss/-fehlbetrag laut Bilanz; no außerbilanzielle Korrekturen
+        _sub(gk, "Bilanz", "E8002001", text=_int_str(result))
+        # Einkünfte aus Gewerbebetrieb (-> ZVE/SdE)
+        _sub(gk, "Einkunfte", "E8109901", text=_int_str(result))
+
+        # ── ZVE — Ermittlung des zu versteuernden Einkommens ──────────
+        zve = _sub(e30, "ZVE")
+        _sub(zve, "SdE", "Gewerbe", "Laufend", "E8004904", text=_int_str(result))
+        _sub(zve, "SdE", "SdE", "E8005401", text=_int_str(result))  # Summe der Einkünfte
+        _sub(zve, "GdE", "GdE", "E8006901", text=_int_str(result))  # Gesamtbetrag der Einkünfte
+        # zu versteuerndes Einkommen (ERiC accepts the negative value in a loss year; the
+        # loss itself is carried in Anlage Verluste).  "Einkommen" E8007301 may only be
+        # given together with a Freibetrag claim (§ 24/25 KStG) -> omitted.
+        _sub(zve, "ZVE", "ZVE", "E8007501", text=_int_str(result))
+        if result > 0:
+            regel = _sub(zve, "Steuerberechnung", "Regel")
+            _sub(regel, "E8007504", text=_int_str(result))
+            _sub(regel, "E8007502", text=_int_str(report.kst))
+
+        # ── Verluste ──────────────────────────────────────────────────
+        if result < 0:
+            ver = _sub(e30, "Verluste")
+            _sub(ver, "Negativ", "E8008001", text=_int_str(-result))
+            # Verlustrücktrag: explicit 0 = waive the carry-back (Verzicht)
+            _sub(ver, "Negativ", "E8008102", text="0")
+            _sub(ver, "Ende", "E8009201", text=_int_str(-result))
+
+        # ── WA — Weitere Angaben ──────────────────────────────────────
+        # E8122801 = 2: no contractual arrangements with Anteilseignern to report
+        _sub(e30, "WA", "AE", "E8122801", text="2")
+
+        # ── KSt 1 F — steuerliches Einlagekonto (§ 27 KStG) ───────────
+        if kapges:
+            k1f = _sub(e30, "KSt1F")
+            _sub(k1f, "WJ", text="WJ1")
+            _sub(k1f, "Allgemein", "E8200101", text=wj_von)
+            _sub(k1f, "Allgemein", "E8200102", text=wj_bis)
+            ek = report.eigenkapital.quantize(Decimal("1"), rounding=ROUND_DOWN)
+            nk = report.stammkapital.quantize(Decimal("1"), rounding=ROUND_DOWN)
+            elk = report.einlagekonto.quantize(Decimal("1"), rounding=ROUND_DOWN)
+            if ek != 0 or nk != 0:
+                gew = _sub(k1f, "Gewinn")
+                _sub(gew, "E8201001", text=_int_str(ek))  # Eigenkapital laut Steuerbilanz
+                _sub(gew, "E8201101", text=_int_str(max(nk, Decimal("0"))))  # Nennkapital
+                _sub(gew, "E8201201", text=_int_str(max(elk, Decimal("0"))))  # Einlagekonto
+                # Ausschüttbarer Gewinn (§ 27 Abs. 1 Satz 5 KStG), never negative
+                _sub(gew, "E8201301", text=_int_str(max(ek - nk - elk, Decimal("0"))))
+            # Einlagekonto: opening balance (E8240103) and closing balance (E8245601)
+            tab = _sub(k1f, "ELK", "Tabelle")
+            _sub(tab, "Anfang", "E8240103", text=_int_str(elk))
+            _sub(tab, "Ende", "E8245601", text=_int_str(elk))
 
         # Vorsatz must trail the data sections in the E30 schema
         e30.append(vor)
@@ -1555,7 +1692,27 @@ class ElsterEricClient:
                 success=False, error_code="XML_BUILD_ERROR", error_message=str(exc)
             )
 
-        datenart_version = f"KSt_{year}"
+        # ERiC DatenartVersion for E30 is "KSt_30_<year>" (plugin libcheckKSt_<year>)
+        datenart_version = f"KSt_30_{year}"
+
+        # Fail early with a readable message when the installed ERiC has no plugin
+        # for this assessment year (instead of the cryptic ERiC 610001042).
+        plugin_dir = _Path(str(self.eric_home)) / "plugins"
+        if plugin_dir.is_dir() and not any(plugin_dir.glob(f"*checkKSt_{year}.*")):
+            supported = sorted(
+                int(p.name.rsplit("_", 1)[1].split(".")[0])
+                for p in plugin_dir.glob("*checkKSt_[0-9][0-9][0-9][0-9].*")
+            )
+            years = f"{supported[0]}-{supported[-1]}" if supported else "none"
+            return SubmissionResult(
+                success=False,
+                error_code="ERIC_PLUGIN_MISSING",
+                error_message=(
+                    f"The installed ERiC has no KSt plugin for assessment year {year} "
+                    f"(supported: {years}). Select a supported year, or install a newer "
+                    f"ERiC release that includes KSt_{year}."
+                ),
+            )
         flags = ERIC_VALIDIERE
         if send:
             flags |= ERIC_SENDE
