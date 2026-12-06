@@ -26,7 +26,7 @@ An agentic Python library for extracting structured data from receipts and invoi
 <p align="center">
   <img src="https://raw.githubusercontent.com/spaceoctahedron/finamt/main/docs/images/finamt-overview.svg"
        alt="finamt workflow: capture receipts, organize them into tax-ready totals, submit to ELSTER via ERiC"
-       width="800">
+       width="100%">
   <br>
   <em>finamt processes and stores your receipts locally, prepares tax-ready totals, and can submit returns to the Finanzamt via ERiC.</em>
 </p>
@@ -43,6 +43,14 @@ finamt turns a pile of receipts and invoices into organized, tax-ready books, **
 - **Web UI**: upload, review, edit and manage receipts and invoices, and prepare tax returns.
 - **Prepared tax returns**: Umsatzsteuererklärung (USt), UStVA, E-Bilanz and Körperschaftsteuererklärung (KSt 1, incl. Anteilseigner and Einlagekonto; assessment years 2023–2025).
 - **Optional ELSTER submission**: send returns via the official ERiC library. Confirmed working end-to-end with a formal Finanzamt acknowledgement.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/spaceoctahedron/finamt/main/docs/images/returns-overview.png"
+       alt="All tax returns of a GmbH in one place: USt, UStVA, E-Bilanz and KSt"
+       width="100%">
+  <br>
+  <em>All tax returns of a GmbH in one place: USt, UStVA, E-Bilanz and KSt</em>
+</p>
 
 ## Submitting via ELSTER
 
