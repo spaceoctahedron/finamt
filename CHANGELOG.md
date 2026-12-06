@@ -1,5 +1,15 @@
 # Changelog
 
+## Version 0.29.1 (2026-12-06)
+
+### Changed
+
+- **CLI banner** — the ASCII banner shown by `finamt` is now two-tone: "fin" in bold yellow and "amt" in bold red. Each line is split at a fixed column (`_BANNER_LINES` in `finamt.cli`), and the segments are escaped with `rich.markup.escape` so the backslashes and brackets of the ASCII art are no longer parsed as Rich markup. The banner is printed with `highlight=False` so Rich's automatic highlighting does not recolour it.
+
+### Fixed
+
+- **`RequestsDependencyWarning` on every CLI start** — `chardet` (pulled in transitively by `paddleocr` / `paddlex`) was resolved to 7.0.1, which `requests` 2.32.x does not support, so every import printed "urllib3 ... or chardet ... doesn't match a supported version!". `chardet<6` is now pinned in the dependencies.
+
 ## Version 0.29.0 (2026-12-05)
 
 ### Added

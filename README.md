@@ -6,14 +6,6 @@
 <br>
 </div>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/spaceoctahedron/finamt/main/docs/images/finamt-overview.svg"
-       alt="finamt workflow: capture receipts, organize them into tax-ready totals, submit to ELSTER via ERiC"
-       width="800">
-  <br>
-  <em>finamt processes and stores your receipts locally, prepares tax-ready totals, and can submit returns to the Finanzamt via ERiC.</em>
-</p>
-
 <div align="center">
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
@@ -31,32 +23,42 @@
 
 An agentic Python library for extracting structured data from receipts and invoices and preparing essential German tax return statements.
 
-## How it works
+<p align="center">
+  <img src="https://raw.githubusercontent.com/spaceoctahedron/finamt/main/docs/images/finamt-overview.svg"
+       alt="finamt workflow: capture receipts, organize them into tax-ready totals, submit to ELSTER via ERiC"
+       width="800">
+  <br>
+  <em>finamt processes and stores your receipts locally, prepares tax-ready totals, and can submit returns to the Finanzamt via ERiC.</em>
+</p>
 
-finamt runs **fully offline** (OCR, models, database). Internet is only needed for the setup and for the final submission.
+## What it does
 
-To submit a return you need three things:
+finamt turns a pile of receipts and invoices into organized, tax-ready books, **fully offline**. You upload documents, local models read them, you review the results in a web UI, and finamt prepares the totals for each tax return. Submitting through finamt is optional: the prepared totals can also be entered into ELSTER by hand.
+
+## Features
+
+- **Local-first**: OCR, models and database run on your machine. Models are downloaded once from HuggingFace and cached, then everything works offline.
+- **4-agent pipeline**: specialised agents for metadata, counterparty, amounts and line items. Short, focused prompts keep small local models reliable.
+- **German tax alignment**: category taxonomy and VAT handling follow German fiscal practice.
+- **Web UI**: upload, review, edit and manage receipts and invoices, and prepare tax returns.
+- **Prepared tax returns**: Umsatzsteuererklärung (USt), UStVA, E-Bilanz and Körperschaftsteuererklärung (KSt 1, incl. Anteilseigner and Einlagekonto; assessment years 2023–2025).
+- **Optional ELSTER submission**: send returns via the official ERiC library. Confirmed working end-to-end with a formal Finanzamt acknowledgement.
+
+## Submitting via ELSTER
+
+Only needed if you want finamt to submit for you. Internet is needed just for this step.
 
 1. **ELSTER certificate** (`.pfx` + PIN) from your ELSTER account.
 2. **ERiC**, the official ELSTER library (free). It can't be bundled with finamt for license reasons, so you download it once:
    1. Register as a developer at [elster.de/eportal/softwareentwickler](https://www.elster.de/eportal/softwareentwickler) and download ERiC for your platform.
    2. Run `finamt setup-eric --package <ERiC-...jar>` (or `--eric-dir <folder>` for an unpacked ERiC). It shows the ERiC data protection notices, asks you to confirm them, unpacks ERiC locally and checks its version.
-   
+
    You can also set the `lib` folder manually (**ELSTER-DATEN** in the UI or `FINAMT_ERIC_HOME`), but submission stays blocked until `finamt setup-eric` has recorded your confirmation.
 3. **finamt's Hersteller-ID**: built in, nothing to register. You submit under finamt's ID.
 
 > **Forks:** register your **own Hersteller-ID** with ELSTER (this can take days or weeks). Never reuse finamt's ID.
 
 *finamt is not an official ELSTER product and is not affiliated with or endorsed by the tax administration.*
-
-
-## Features
-
-- **German Tax Alignment** — Category taxonomy and VAT handling aligned with German fiscal practice
-- **Local-First** — Everything runs completely offline; models are auto-downloaded from HuggingFace and cached locally, data is stored in a local database
-- **4-Agent Pipeline** — Sequential specialised agents for metadata, counterparty, amounts, and line items; short focused prompts for reliable local model performance
-- **Web UI** — Full browser interface for uploading, reviewing, editing, and managing receipts and invoices and preparing tax returns
-- **ELSTER submission** — Annual Umsatzsteuererklärung (USt), E-Bilanz, UStVA and Körperschaftsteuererklärung (KSt 1, incl. Anteilseigner and Einlagekonto; assessment years 2023–2025) submitted directly to the Finanzamt via the official ERiC library; confirmed working end-to-end with a formal Finanzamt acknowledgement
 
 ## Tech Stack
 

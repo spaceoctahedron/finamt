@@ -58,6 +58,7 @@ from typing import Annotated
 import typer
 from rich import print as rprint
 from rich.console import Console
+from rich.markup import escape as _rich_escape
 
 from finamt import FinanceAgent
 from finamt.storage import get_repository
@@ -339,13 +340,19 @@ class FinamtCLI:
 
 console = Console()
 
-_ASCII_BANNER = """
-[bold yellow]____________                         _____ 
-___  __/__(_)____________ _______ _____  /_
-__  /_ __  /__  __ \\  __ `/_  __ `__ \\  __/
-_  __/ _  / _  / / / /_/ /_  / / / / / /_  
-/_/    /_/  /_/ /_/\\__,_/ /_/ /_/ /_/\\__/[/bold yellow]  
-"""
+# (line, column where "amt" starts) - "fin" is yellow, "amt" is red.
+_BANNER_LINES = [
+    ("____________                         _____ ", 12),
+    ("___  __/__(_)____________ _______ _____  /_", 20),
+    ("__  /_ __  /__  __ \\  __ `/_  __ `__ \\  __/", 20),
+    ("_  __/ _  / _  / / / /_/ /_  / / / / / /_  ", 20),
+    ("/_/    /_/  /_/ /_/\\__,_/ /_/ /_/ /_/\\__/  ", 19),
+]
+_ASCII_BANNER = "\n" + "\n".join(
+    f"[bold yellow]{_rich_escape(line[:cut])}[/bold yellow]"
+    f"[bold red]{_rich_escape(line[cut:])}[/bold red]"
+    for line, cut in _BANNER_LINES
+) + "\n"
 
 app = typer.Typer(
     name="finamt",
@@ -388,7 +395,7 @@ def callback(
 ) -> None:
     """finamt: process German receipts and prepare German tax returns."""
     if ctx.invoked_subcommand is None:
-        rprint(_ASCII_BANNER)
+        console.print(_ASCII_BANNER, highlight=False)
         rprint(ctx.get_help())
         raise typer.Exit()
 

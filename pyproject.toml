@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "finamt"
-version = "0.29.0"
+version = "0.29.1"
 description = "An agentic Python library for extracting key information from receipts and preparing essential German tax return statements."
 readme = "README.md"
 license = {text = "AGPL-3.0"}
@@ -38,6 +38,9 @@ keywords = ["finanzamt", "finance", "office", "receipts", "invoices", "tax", "st
 requires-python = ">=3.10,<3.14"
 dependencies = [
     "requests>=2.32.0",
+    # chardet is pulled in transitively by paddleocr/paddlex; versions >=6 make
+    # requests emit a RequestsDependencyWarning on every import.
+    "chardet<6",
     "huggingface-hub>=0.23.0",
     "transformers>=4.40.0",
     "accelerate>=0.30.0",
