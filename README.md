@@ -25,15 +25,21 @@ An agentic Python library for extracting structured data from receipts and invoi
 
 ## How it works
 
-finamt keeps all accounting of a **GmbH** or **Freiberufler** in one local place: receipts, postings and a clear overview of every tax return. It runs **completely offline** (OCR, models and database are local). Only the initial setup and the final submission to the Finanzamt need internet.
+finamt runs **fully offline** (OCR, models, database). Internet is only needed for the setup and for the final submission.
 
-**To submit returns to the Finanzamt you need:**
+To submit a return you need three things:
 
-1. **An ELSTER certificate** (`.pfx` + PIN). Most taxpayers already have one.
-2. **ERiC**, the official ELSTER library. Request free developer access at [elster.de/eportal/softwareentwickler](https://www.elster.de/eportal/softwareentwickler). Installing finamt via pip or git already makes you a developer. The Finanzamt sends a download link within hours or days. ERiC cannot be bundled with finamt (license), so download it for your platform and register it once with `finamt setup-eric --package <ERiC-...jar>` (or `--eric-dir <folder>` for an unpacked ERiC). The command shows the ERiC data protection notices, asks you to confirm them, unpacks ERiC locally and checks its version. Alternatively set the `lib` folder manually (**ELSTER-DATEN** in the UI or `FINAMT_ERIC_HOME`), but submission stays blocked until `finamt setup-eric` has recorded your confirmation.
-3. **The Hersteller-ID of finamt**, which identifies the software to the Finanzamt. It is used by default, nothing to register: you submit under finamt's ID.
+1. **ELSTER certificate** (`.pfx` + PIN) from your ELSTER account.
+2. **ERiC**, the official ELSTER library (free). It can't be bundled with finamt for license reasons, so you download it once:
+   1. Register as a developer at [elster.de/eportal/softwareentwickler](https://www.elster.de/eportal/softwareentwickler) and download ERiC for your platform.
+   2. Run `finamt setup-eric --package <ERiC-...jar>` (or `--eric-dir <folder>` for an unpacked ERiC). It shows the ERiC data protection notices, asks you to confirm them, unpacks ERiC locally and checks its version.
+   
+   You can also set the `lib` folder manually (**ELSTER-DATEN** in the UI or `FINAMT_ERIC_HOME`), but submission stays blocked until `finamt setup-eric` has recorded your confirmation.
+3. **finamt's Hersteller-ID**: built in, nothing to register. You submit under finamt's ID.
 
-> **Forks:** if you modify the code, you must register your **own Hersteller-ID** (name and proof process with the Finanzamt, can take days or weeks). Do not reuse finamt's ID in this case.
+> **Forks:** register your **own Hersteller-ID** with ELSTER (this can take days or weeks). Never reuse finamt's ID.
+
+*finamt is not an official ELSTER product and is not affiliated with or endorsed by the tax administration.*
 
 ## Features
 
