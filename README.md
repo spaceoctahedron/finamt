@@ -7,7 +7,7 @@
 </div>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/spaceoctahedron/finamt/main/docs/finamt-overview.svg"
+  <img src="https://raw.githubusercontent.com/spaceoctahedron/finamt/main/docs/images/finamt-overview.svg"
        alt="finamt workflow: capture receipts, organize them into tax-ready totals, submit to ELSTER via ERiC"
        width="800">
   <br>
