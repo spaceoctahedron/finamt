@@ -23,6 +23,18 @@
 
 An agentic Python library for extracting structured data from receipts and invoices and preparing essential German tax return statements.
 
+## How it works
+
+finamt keeps all accounting of a **GmbH** or **Freiberufler** in one local place: receipts, postings and a clear overview of every tax return. It runs **completely offline** (OCR, models and database are local). Only the initial setup and the final submission to the Finanzamt need internet.
+
+**To submit returns to the Finanzamt you need:**
+
+1. **An ELSTER certificate** (`.pfx` + PIN). Most taxpayers already have one.
+2. **ERiC**, the official ELSTER library. Request free developer access at [elster.de/eportal/softwareentwickler](https://www.elster.de/eportal/softwareentwickler). Installing finamt via pip or git already makes you a developer. The Finanzamt sends a download link within hours or days. ERiC cannot be bundled with finamt (license), so download it for your platform and register it once with `finamt setup-eric --package <ERiC-...jar>` (or `--eric-dir <folder>` for an unpacked ERiC). The command shows the ERiC data protection notices, asks you to confirm them, unpacks ERiC locally and checks its version. Alternatively set the `lib` folder manually (**ELSTER-DATEN** in the UI or `FINAMT_ERIC_HOME`), but submission stays blocked until `finamt setup-eric` has recorded your confirmation.
+3. **The Hersteller-ID of finamt**, which identifies the software to the Finanzamt. It is used by default, nothing to register: you submit under finamt's ID.
+
+> **Forks:** if you modify the code, you must register your **own Hersteller-ID** (name and proof process with the Finanzamt, can take days or weeks). Do not reuse finamt's ID in this case.
+
 ## Features
 
 - **German Tax Alignment** — Category taxonomy and VAT handling aligned with German fiscal practice
@@ -459,6 +471,16 @@ To the maximum extent permitted by law, Space Octahedron GmbH assumes no liabili
 - incorrect classifications or calculations
 - rejected or incorrect tax filings
 - financial losses or penalties arising from use of this software
+
+## ERiC Notice
+
+finamt does **not** include or distribute ERiC. ERiC is provided by the Bayerisches Landesamt für Steuern under its own license, which you accept when downloading it.
+
+- ERiC sends the type of your operating system together with your tax data to the tax administration.
+- ERiC writes log files locally (`<project>/eric_logs`). They stay on your machine and are shared only with your explicit permission.
+- Back up your data regularly.
+- Certificate and PIN stay on your machine and are used only when you submit.
+- finamt is not affiliated with, endorsed by, or sponsored by any tax administration. "ELSTER" is a trademark of the Free State of Bavaria.
 
 ## Product Information (ELSTER)
 

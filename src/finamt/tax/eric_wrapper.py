@@ -33,6 +33,7 @@ from __future__ import annotations
 import logging
 import os
 import platform
+import re
 from ctypes import (
     CDLL,
     CFUNCTYPE,
@@ -87,6 +88,14 @@ def _lib_name(name: str) -> str:
     if sys == "Darwin":
         return "lib" + name + ".dylib"
     return "lib" + name + ".so"
+
+
+def parse_version_xml(xml: str) -> str:
+    """Return e.g. ``43.4.6.0`` from the ``EricVersion`` XML (first ``Produktversion``)."""
+    m = re.search(r"<Produktversion>\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)", xml)
+    if not m:
+        raise ValueError("No Produktversion found in EricVersion response")
+    return ".".join(m.groups())
 
 
 # ---------------------------------------------------------------------------
@@ -294,6 +303,17 @@ class EricSession:
             server_buffer,
         )
         return rc, th.value if th_ref is not None else None
+
+    def version(self) -> str:
+        """Installed ERiC version (e.g. ``43.4.6.0``), read via ``EricVersion``."""
+        h = self._buf_create()
+        try:
+            rc = self._lib.EricVersion(h)
+            if rc != 0:
+                raise EricError(rc, "EricVersion failed")
+            return parse_version_xml(self._buf_read(h).decode(_ENCODING, errors="replace"))
+        finally:
+            self._buf_free(h)
 
     def get_error_text(self, code: int) -> str:
         h = self._buf_create()

@@ -281,7 +281,7 @@ class TestElsterConfig:
             cfg = ElsterConfig.from_env()
         assert cfg.cert_path == "/tmp/cert.pfx"
         assert cfg.finanzamt_nr == "2181"
-        assert cfg.hersteller_id == ""
+        assert cfg.hersteller_id == "40024"  # finamt's default Hersteller-ID
 
     def test_from_env_with_hersteller_id(self):
         env = {

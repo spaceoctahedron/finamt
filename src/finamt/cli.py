@@ -29,6 +29,9 @@ Usage examples
 
     # Start the web UI
     finamt serve --port 8000
+
+    # One-time ERiC setup for ELSTER submission
+    finamt setup-eric --package ERiC-43.4.6.0-Darwin-universal.jar
 """
 
 from __future__ import annotations
@@ -530,6 +533,30 @@ def cmd_serve(
         open_browser=not no_browser,
         log_level=log_level,
     )
+
+
+# ---------------------------------------------------------------------------
+# setup-eric sub-command
+# ---------------------------------------------------------------------------
+
+
+@app.command("setup-eric")
+def cmd_setup_eric(
+    package: Annotated[
+        Path | None,
+        typer.Option("--package", help="ERiC package downloaded from elster.de (.jar / .zip)."),
+    ] = None,
+    eric_dir: Annotated[
+        Path | None,
+        typer.Option("--eric-dir", help="Already unpacked ERiC folder (instead of --package)."),
+    ] = None,
+) -> None:
+    """Register your ERiC download (needed once to submit returns to the Finanzamt)."""
+    from finamt.eric.setup import run_setup
+
+    rc = run_setup(package=package, eric_dir=eric_dir)
+    if rc != 0:
+        raise typer.Exit(code=rc)
 
 
 # ---------------------------------------------------------------------------

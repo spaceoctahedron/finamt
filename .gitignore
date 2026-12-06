@@ -1,5 +1,12 @@
 notes/
 data/
+!src/finamt/eric/data/
+
+# ERiC must never be committed (license)
+ERiC-*/
+ERiC-*.jar
+ERiC-*.zip
+*ericapi*
 
 # Created by https://www.toptal.com/developers/gitignore/api/windows,macos,linux,python,visualstudio
 # Edit at https://www.toptal.com/developers/gitignore?templates=windows,macos,linux,python,visualstudio

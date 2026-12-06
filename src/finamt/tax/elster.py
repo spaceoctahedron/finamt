@@ -274,7 +274,8 @@ class ElsterConfig:
     steuernummer: str
     finanzamt_nr: str
     bundesland_kz: str
-    hersteller_id: str = ""  # register at https://www.elster.de/eportal/softwareentwickler
+    # Defaults to finamt's own ID. Forks MUST register their own (see finamt.eric.constants).
+    hersteller_id: str = ""
 
     # Annual USt 2A sender / taxpayer address details
     company_name: str = ""  # Absender name + E3000901 (max 45)
@@ -288,13 +289,15 @@ class ElsterConfig:
     @classmethod
     def from_env(cls) -> ElsterConfig:
         """Load config from environment variables."""
+        from finamt.eric.constants import HERSTELLER_ID
+
         return cls(
             cert_path=os.environ["FINAMT_ELSTER_CERT_PATH"],
             cert_password=os.environ["FINAMT_ELSTER_CERT_PASSWORD"],
             steuernummer=os.environ["FINAMT_ELSTER_STEUERNUMMER"],
             finanzamt_nr=os.environ["FINAMT_ELSTER_FINANZAMT_NR"],
             bundesland_kz=os.environ["FINAMT_ELSTER_BUNDESLAND_KZ"],
-            hersteller_id=os.environ.get("FINAMT_ELSTER_HERSTELLER_ID", ""),
+            hersteller_id=os.environ.get("FINAMT_ELSTER_HERSTELLER_ID") or HERSTELLER_ID,
         )
 
 
@@ -1605,6 +1608,19 @@ class ElsterEricClient:
 
     # ------------------------------------------------------------------
 
+    def _not_ready(self, send: bool) -> SubmissionResult | None:
+        """Block real submissions until ``finamt setup-eric`` confirmed the notices."""
+        if not send:
+            return None
+        from finamt.eric.locate import check_ready
+
+        problem = check_ready(self.eric_home)
+        if problem:
+            return SubmissionResult(
+                success=False, error_code="ERIC_NOT_READY", error_message=problem
+            )
+        return None
+
     def validate_ebilanz(self, xbrl_bytes: bytes, year: int) -> SubmissionResult:
         """
         Validate the XBRL instance via ERiC without sending to ELSTER.
@@ -1683,6 +1699,10 @@ class ElsterEricClient:
             EricError,
             EricSession,
         )
+
+        blocked = self._not_ready(send)
+        if blocked:
+            return blocked
 
         builder = ElsterXMLBuilder(self.config)
         try:
@@ -1797,6 +1817,10 @@ class ElsterEricClient:
             EricError,
             EricSession,
         )
+
+        blocked = self._not_ready(send)
+        if blocked:
+            return blocked
 
         builder = ElsterXMLBuilder(self.config)
         try:
@@ -1914,6 +1938,10 @@ class ElsterEricClient:
             EricError,
             EricSession,
         )
+
+        blocked = self._not_ready(send)
+        if blocked:
+            return blocked
 
         # 1. Build the ELSTER envelope
         try:

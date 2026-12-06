@@ -23,6 +23,18 @@
 
 Eine agentische Python-Bibliothek zur strukturierten Extraktion von Daten aus Belegen und Rechnungen sowie zur Erstellung wesentlicher deutscher Steuererklärungen.
 
+## So funktioniert's
+
+finamt hält die gesamte Buchhaltung einer **GmbH** oder eines **Freiberuflers** an einem lokalen Ort: Belege, Buchungen und eine klare Übersicht aller Steuererklärungen. Es läuft **komplett offline** (OCR, Modelle und Datenbank sind lokal). Nur die Ersteinrichtung und die Übermittlung ans Finanzamt benötigen Internet.
+
+**Für die Übermittlung ans Finanzamt brauchen Sie:**
+
+1. **Ein ELSTER-Zertifikat** (`.pfx` + PIN). Die meisten Steuerpflichtigen haben bereits eines.
+2. **ERiC**, die offizielle ELSTER-Bibliothek. Kostenlosen Entwicklerzugang beantragen unter [elster.de/eportal/softwareentwickler](https://www.elster.de/eportal/softwareentwickler). Wer finamt per pip oder git installiert, ist bereits Entwickler. Den Download-Link sendet das Finanzamt innerhalb von Stunden bis wenigen Tagen. ERiC darf nicht mit finamt ausgeliefert werden (Lizenz): Laden Sie es für Ihre Plattform herunter und registrieren Sie es einmalig mit `finamt setup-eric --package <ERiC-...jar>` (oder `--eric-dir <Ordner>` für ein bereits entpacktes ERiC). Der Befehl zeigt die ERiC-Datenschutzhinweise, lässt sie bestätigen, entpackt ERiC lokal und prüft die Version. Alternativ kann der `lib`-Ordner manuell gesetzt werden (**ELSTER-DATEN** in der Oberfläche oder `FINAMT_ERIC_HOME`), die Übermittlung bleibt aber gesperrt, bis `finamt setup-eric` Ihre Bestätigung gespeichert hat.
+3. **Die Hersteller-ID von finamt** (`40024`), die die Software gegenüber dem Finanzamt identifiziert. Sie wird standardmäßig verwendet, keine Registrierung nötig: Sie übermitteln unter der ID von finamt.
+
+> **Forks:** Wer den Code ändert und weitergibt, muss eine **eigene Hersteller-ID** registrieren (Namens- und Nachweisverfahren beim Finanzamt, kann Tage bis Wochen dauern). Die ID von finamt darf nicht wiederverwendet werden.
+
 ## Funktionen
 
 - **Deutsche Steuerkonformität** — Kategoriensystem und Umsatzsteuerbehandlung ausgerichtet auf die deutsche Buchführungspraxis
@@ -458,6 +470,16 @@ Im größtmöglichen gesetzlich zulässigen Umfang übernimmt Space Octahedron G
 - Fehlerhafte Klassifizierungen oder Berechnungen
 - Abgelehnte oder fehlerhafte Steuererklärungen
 - Finanzielle Verluste oder Bußgelder, die durch die Nutzung dieser Software entstehen
+
+## ERiC-Hinweis
+
+finamt enthält ERiC **nicht** und verteilt es nicht. ERiC wird vom Bayerischen Landesamt für Steuern unter eigener Lizenz bereitgestellt, die Sie beim Download akzeptieren.
+
+- ERiC übermittelt die Art Ihres Betriebssystems zusammen mit Ihren Steuerdaten an die Finanzverwaltung.
+- ERiC schreibt Logdateien lokal (`<Projekt>/eric_logs`). Sie verbleiben auf Ihrem Rechner und werden nur mit Ihrer ausdrücklichen Erlaubnis weitergegeben.
+- Sichern Sie Ihre Daten regelmäßig.
+- Zertifikat und PIN verbleiben auf Ihrem Rechner und werden nur bei der Übermittlung verwendet.
+- finamt steht in keiner Verbindung zu einer Finanzverwaltung und wird von dieser weder unterstützt noch gesponsert. „ELSTER“ ist eine Marke des Freistaats Bayern.
 
 ## Produktinformationen (ELSTER)
 

@@ -1,2 +1,7 @@
 recursive-include src/finamt/ui/static *
+recursive-include src/finamt/eric/data *.txt
 prune finamt-ui
+
+# ERiC must never be shipped (license).
+global-exclude *ericapi* ERiC-*.jar ERiC-*.zip
+prune ERiC-*

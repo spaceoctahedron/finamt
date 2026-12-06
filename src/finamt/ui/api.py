@@ -64,6 +64,8 @@ try:
     from finamt.agents.agent import FinanceAgent
     from finamt.agents.config import AgentsConfig, Config
     from finamt.agents.prompts import RECEIPT_CATEGORIES
+    from finamt.eric.constants import HERSTELLER_ID
+    from finamt.eric.locate import stored_eric_home
     from finamt.storage.project import (
         DB_FILENAME,
         DEFAULT_PROJECT,
@@ -1389,11 +1391,7 @@ def post_ustva_submit(
             _misc = _r.get_metadata("elster_misc") or {}
         hersteller_id = _misc.get("hersteller_id") or ""
 
-    if not hersteller_id:
-        raise HTTPException(
-            status_code=400,
-            detail="ELSTER Hersteller-ID not configured. Set FINAMT_ELSTER_HERSTELLER_ID or pass hersteller_id in the request.",
-        )
+    hersteller_id = hersteller_id or HERSTELLER_ID
 
     if not bundesland_kz and db_path.exists():
         from finamt.tax.elster import bundesland_kz_from_city as _bkz
@@ -1441,10 +1439,11 @@ def post_ustva_submit(
         with _repo(db_path) as _r:
             _em = _r.get_metadata("elster_eric_home") or {}
         eric_home = _em.get("path") or ""
+    eric_home = eric_home or stored_eric_home() or ""
     if not eric_home:
         raise HTTPException(
             status_code=400,
-            detail="ERiC library path not configured. Set FINAMT_ERIC_HOME environment variable.",
+            detail="ERiC library path not configured. Run `finamt setup-eric` or set FINAMT_ERIC_HOME.",
         )
 
     eric_log_dir = str(layout.root / "eric_logs")
@@ -1591,7 +1590,7 @@ def post_ustva_xml(
         steuernummer=steuernummer,
         finanzamt_nr=finanzamt_nr,
         bundesland_kz=bundesland_kz,
-        hersteller_id=hersteller_id or "00000",
+        hersteller_id=hersteller_id or HERSTELLER_ID,
         company_name=company_name,
         street=street,
         house_number=house_number,
@@ -1706,14 +1705,7 @@ def post_uste_submit(
             _misc = _r.get_metadata("elster_misc") or {}
         hersteller_id = _misc.get("hersteller_id") or ""
 
-    if not hersteller_id:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "ELSTER Hersteller-ID not configured. "
-                "Set FINAMT_ELSTER_HERSTELLER_ID or pass hersteller_id in the request."
-            ),
-        )
+    hersteller_id = hersteller_id or HERSTELLER_ID
 
     # Derive bundesland_kz from taxpayer profile when not supplied
     if not bundesland_kz and db_path.exists():
@@ -1768,10 +1760,11 @@ def post_uste_submit(
         with _repo(db_path) as _r:
             _em = _r.get_metadata("elster_eric_home") or {}
         eric_home = _em.get("path") or ""
+    eric_home = eric_home or stored_eric_home() or ""
     if not eric_home:
         raise HTTPException(
             status_code=400,
-            detail="ERiC library path not configured. Set FINAMT_ERIC_HOME environment variable.",
+            detail="ERiC library path not configured. Run `finamt setup-eric` or set FINAMT_ERIC_HOME.",
         )
 
     eric_log_dir = str(layout.root / "eric_logs")
@@ -1898,8 +1891,7 @@ def post_uste_xml(
     bundesland_kz = body.bundesland_kz or _os.environ.get("FINAMT_ELSTER_BUNDESLAND_KZ", "")
     hersteller_id = body.hersteller_id or _os.environ.get("FINAMT_ELSTER_HERSTELLER_ID", "")
 
-    if not hersteller_id:
-        raise HTTPException(status_code=400, detail="ELSTER Hersteller-ID not configured")
+    hersteller_id = hersteller_id or HERSTELLER_ID
 
     # Derive bundesland_kz from taxpayer profile when not supplied
     if not bundesland_kz and db_path.exists():
@@ -2132,11 +2124,7 @@ def post_kst_submit(
     if not hersteller_id:
         hersteller_id = _os.environ.get("FINAMT_ELSTER_HERSTELLER_ID", "")
 
-    if not hersteller_id:
-        raise HTTPException(
-            status_code=400,
-            detail="ELSTER Hersteller-ID not configured. Set FINAMT_ELSTER_HERSTELLER_ID.",
-        )
+    hersteller_id = hersteller_id or HERSTELLER_ID
 
     # ── Certificate ───────────────────────────────────────────────────
     stored_cert = layout.root / "elster_cert.pfx"
@@ -2162,10 +2150,11 @@ def post_kst_submit(
         with _repo(db_path) as _r:
             _em = _r.get_metadata("elster_eric_home") or {}
         eric_home = _em.get("path") or ""
+    eric_home = eric_home or stored_eric_home() or ""
     if not eric_home:
         raise HTTPException(
             status_code=400,
-            detail="ERiC library path not configured. Set FINAMT_ERIC_HOME.",
+            detail="ERiC library path not configured. Run `finamt setup-eric` or set FINAMT_ERIC_HOME.",
         )
 
     report = generate_kst(
@@ -2338,10 +2327,9 @@ def post_kst_xml(
                     bundesland_kz = _kz
                     break
 
-    if not hersteller_id:
-        hersteller_id = _os.environ.get("FINAMT_ELSTER_HERSTELLER_ID", "")
-    if not hersteller_id:
-        raise HTTPException(status_code=400, detail="ELSTER Hersteller-ID not configured")
+    hersteller_id = (
+        hersteller_id or _os.environ.get("FINAMT_ELSTER_HERSTELLER_ID", "") or HERSTELLER_ID
+    )
 
     report = generate_kst(
         company_name=company_name or steuernummer,
@@ -2602,8 +2590,8 @@ def get_ebilanz_settings(db: str | None = Query(default=None)):
 
     layout = _resolve_layout(db)
     if not layout.db_path.exists():
-        eric_home_env = _os.environ.get("FINAMT_ERIC_HOME") or None
-        hersteller_id_env = _os.environ.get("FINAMT_ELSTER_HERSTELLER_ID") or None
+        eric_home_env = _os.environ.get("FINAMT_ERIC_HOME") or stored_eric_home() or None
+        hersteller_id_env = _os.environ.get("FINAMT_ELSTER_HERSTELLER_ID") or HERSTELLER_ID
         return {
             "eric_home": eric_home_env,
             "elster_id": None,
@@ -2615,9 +2603,9 @@ def get_ebilanz_settings(db: str | None = Query(default=None)):
         misc = repo.get_metadata("elster_misc") or {}
     # Fall back to environment variables when the project DB has no stored value
     hersteller_id = (
-        misc.get("hersteller_id") or _os.environ.get("FINAMT_ELSTER_HERSTELLER_ID") or None
+        misc.get("hersteller_id") or _os.environ.get("FINAMT_ELSTER_HERSTELLER_ID") or HERSTELLER_ID
     )
-    eric_home = eric.get("path") or _os.environ.get("FINAMT_ERIC_HOME") or None
+    eric_home = eric.get("path") or _os.environ.get("FINAMT_ERIC_HOME") or stored_eric_home() or None
     return {
         "eric_home": eric_home,
         "elster_id": misc.get("elster_id") or None,
