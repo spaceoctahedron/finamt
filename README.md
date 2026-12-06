@@ -6,6 +6,14 @@
 <br>
 </div>
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/spaceoctahedron/finamt/main/docs/finamt-overview.svg"
+       alt="finamt workflow: capture receipts, organize them into tax-ready totals, submit to ELSTER via ERiC"
+       width="800">
+  <br>
+  <em>finamt processes and stores your receipts locally, prepares tax-ready totals, and can submit returns to the Finanzamt via ERiC.</em>
+</p>
+
 <div align="center">
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
@@ -40,6 +48,7 @@ To submit a return you need three things:
 > **Forks:** register your **own Hersteller-ID** with ELSTER (this can take days or weeks). Never reuse finamt's ID.
 
 *finamt is not an official ELSTER product and is not affiliated with or endorsed by the tax administration.*
+
 
 ## Features
 
