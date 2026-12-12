@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **EÜR (Einnahmenüberschussrechnung)** — the placeholder tab for freelancers is now a working panel. `generate_eur()` (`finamt.tax.eur`) books receipts on a cash basis into the Anlage EÜR 2025 lines, keyed by the ERiC element ids (E6000401 …). It covers output VAT and Vorsteuer, VAT refunds and payments, Kleinunternehmer gross booking, private-use shares, 70 % Bewirtung, GWG up to 800 € net, immediate write-off of computers, month-accurate linear AfA (including assets bought in earlier years), and Entnahmen / Einlagen as memo lines. Donations, private health insurance and income / trade tax are listed as excluded. Foreign-currency receipts are converted to EUR with the ECB rate of the receipt date (new `finamt.tax.fx.eur_rate`, Frankfurter; `generate_eur(..., fx_rate=)`), recorded under `converted` and noted on each booked entry; if no rate can be fetched, the receipt is excluded as `fx_rate_unavailable` with a warning. Earlier-year equipment in a foreign currency is converted at its purchase date for the AfA. New endpoint `GET /tax/eur?year=&kleinunternehmer=&db=`; `kleinunternehmer` defaults to the taxpayer profile flag of the same name. The panel shows summary cards, expandable per-line receipts, the asset register, excluded receipts and warnings, with CSV and JSON export. New i18n keys `dashboard.eur_*` (en, de).
+
+### Changed
+
+- **`finamt.tax.eur`** was rewritten: the old module used category names that no longer exist and invented line numbers, and left VAT out of the profit. `EURReport` now exposes `einnahmen_lines`, `ausgaben_lines`, `memo_lines`, `excluded`, `assets` and `warnings()`.
+
 ## Version 0.29.1 (2026-12-06)
 
 ### Changed

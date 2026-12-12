@@ -43,6 +43,7 @@ export type TaxpayerProfile = {
   stammkapital?:  number | null;
   eingezahlt?:    number | null;
   hebesatz?:      number | null; // Gewerbesteuer Hebesatz (%)
+  kleinunternehmer?: boolean | null; // § 19 UStG — gross booking in the EÜR, no VAT lines
   gegenstand?:    string | null;  // Gegenstand des Unternehmens (GewSt 1A Zeile 4)
   rechtsform?:    string | null;  // Rechtsform (GewSt 1A Zeile 14)
   freiberuf_beginn?: string | null; // Beginn der freiberuflichen Tätigkeit (ISO date, Rechtsform = Freiberuflich)
@@ -366,6 +367,7 @@ export function TaxpayerModal({ initial, onSave, onClear, onClose, apiBase = "",
       stammkapital:    parse(numForm.stammkapital),
       eingezahlt:      parse(numForm.eingezahlt),
       hebesatz:        initial?.hebesatz ?? null,   // edited in the GewSt panel; preserved here
+      kleinunternehmer: initial?.kleinunternehmer ?? null, // edited in the EÜR panel; preserved here
       starting_year:   parse(numForm.starting_year),
       gegenstand:      form.gegenstand || null,
       rechtsform:      form.rechtsform || null,

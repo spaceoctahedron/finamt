@@ -31,6 +31,7 @@ GET    /counterparties/verified        — deduplicated verified counterparties
 DELETE /counterparties/{id}            — remove a counterparty row
 PATCH  /counterparties/{id}/verify    — set verified flag
 GET    /tax/ustva?quarter=1&year=2024
+GET    /tax/eur?year=2025              — Einnahmen-Überschuss-Rechnung (Anlage EÜR)
 """
 
 from __future__ import annotations
@@ -78,6 +79,8 @@ try:
     from finamt.storage.sqlite import SQLiteRepository
     from finamt.tax.bilanz import generate_jahresabschluss
     from finamt.tax.ebilanz import EBilanzConfig, build_xbrl
+    from finamt.tax.eur import generate_eur
+    from finamt.tax.fx import eur_rate
     from finamt.tax.ustva import generate_ustva
 
     _LIB_AVAILABLE = True
@@ -1225,6 +1228,32 @@ def get_ustva(
         receipts = list(repo.find_by_period(start, end))
 
     return generate_ustva(receipts, start, end).to_dict()
+
+
+@app.get("/tax/eur", tags=["tax"])
+def get_eur(
+    year: int = Query(..., ge=2000, le=2100),
+    kleinunternehmer: bool | None = Query(default=None),
+    db: str | None = Query(default=None),
+):
+    """Einnahmen-Überschuss-Rechnung (Anlage EÜR) for a calendar year.
+
+    ``kleinunternehmer`` defaults to the flag stored in the taxpayer profile.
+    All receipts are loaded (not just the year) because equipment bought in
+    earlier years is still depreciated.  Foreign-currency receipts are converted
+    to EUR with the exchange rate of the receipt date.
+    """
+    db_path = _resolve_db(db)
+    if not db_path.exists():
+        return generate_eur([], year, kleinunternehmer=bool(kleinunternehmer)).to_dict()
+    with _repo(db_path) as repo:
+        if kleinunternehmer is None:
+            profile = repo.get_metadata(_TAXPAYER_KEY) or {}
+            kleinunternehmer = bool(profile.get("kleinunternehmer"))
+        receipts = list(repo.list_all())
+    return generate_eur(
+        receipts, year, kleinunternehmer=kleinunternehmer, fx_rate=eur_rate
+    ).to_dict()
 
 
 # ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import type { CategoryMeta } from "./Sidebar";
 import { UStVAPanel } from "./returns/UStVAPanel";
 import { UStPanel } from "./returns/UStPanel";
 import { GewStPanel } from "./returns/GewStPanel";
+import { EURPanel } from "./returns/EURPanel";
 import { KStPanel } from "./returns/KStPanel";
 import { JahresabschlussPanel } from "./returns/JahresabschlussPanel";
 import { ReturnsOverview } from "./returns/ReturnsOverview";
@@ -292,9 +293,12 @@ export default function Dashboard({ receipts, allReceipts, period, taxpayer, els
             content: <JahresabschlussPanel embedded allReceipts={allReceipts} period={period} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} apiBase={apiBase} dbPath={dbPath} elsterSettings={elsterSettings} />,
           }] : []),
           // EÜR / ESt apply to freelancers only — corporations (GmbH, UG, ...) file KSt + Jahresabschluss
+          ...(isFreelance ? [{
+            key: "eur", label: "E\u00dcR",
+            content: <EURPanel embedded allReceipts={allReceipts} period={period} apiBase={apiBase} dbPath={dbPath} taxpayer={taxpayer} onUpdateTaxpayer={onUpdateTaxpayer} />,
+          }] : []),
           ...(isFreelance ? [
-            { key: "eur", icon: "mdi:calculator-variant-outline", label: "E\u00dcR" },
-            { key: "est", icon: "mdi:account-cash-outline",       label: "ESt" },
+            { key: "est", icon: "mdi:account-cash-outline", label: "ESt" },
           ] : []).map(({ key, icon, label }) => ({
             key, label,
             content: (
