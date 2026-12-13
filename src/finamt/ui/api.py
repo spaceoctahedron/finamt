@@ -32,6 +32,11 @@ DELETE /counterparties/{id}            — remove a counterparty row
 PATCH  /counterparties/{id}/verify    — set verified flag
 GET    /tax/ustva?quarter=1&year=2024
 GET    /tax/eur?year=2025              — Einnahmen-Überschuss-Rechnung (Anlage EÜR)
+GET    /tax/est/inputs?year=2025       — stored / prefilled Einkommensteuer inputs
+PUT    /tax/est/inputs                 — store the ESt inputs of one year
+POST   /tax/est/calc                   — Einkommensteuer preview (EÜR profit + inputs)
+POST   /tax/est/xml                    — E10 / E77 (EÜR) ELSTER XML preview (``part``)
+POST   /tax/est/submit                 — validate / transmit EÜR (E77) + ESt (E10) via ERiC
 """
 
 from __future__ import annotations
@@ -2392,6 +2397,430 @@ def post_kst_xml(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     return Response(content=xml_bytes, media_type="text/xml; charset=UTF-8")
+
+
+# ---------------------------------------------------------------------------
+# ESt — Einkommensteuererklärung (E10): calculation, inputs, XML, submit
+# ---------------------------------------------------------------------------
+
+_EST_INPUTS_KEY = "est_inputs"
+
+#: Person / profile fields that carry over from one assessment year to the next.
+_EST_PERSON_FIELDS = (
+    "first_name", "last_name", "tax_id", "birth_date", "profession", "street",
+    "house_number", "postal_code", "city", "religion", "bundesland_kz", "iban",
+    "freiber_beruf", "income_type", "steuerklasse", "kv_private", "alleinerziehend",
+    "children",
+)
+
+
+class ESTInputsBody(BaseModel):
+    year: int
+    inputs: dict
+
+
+class ESTCalcRequest(BaseModel):
+    year: int
+    # When omitted, the inputs stored via PUT /tax/est/inputs are used.
+    inputs: dict | None = None
+
+
+class ESTSubmitRequest(BaseModel):
+    year: int
+    inputs: dict | None = None
+    steuernummer: str = ""
+    bundesland_kz: str = ""
+    finanzamt_nr: str = ""
+    hersteller_id: str = ""
+    cert_path: str | None = None
+    cert_data_b64: str | None = None  # base64-encoded .pfx
+    cert_password: str | None = None
+    use_test: bool = True
+    validate_only: bool = False
+    # XML preview only: which document to build ("est" = E10, "euer" = Anlage EÜR / E77).
+    part: str = "est"
+
+
+def _est_default_inputs(taxpayer: dict) -> dict:
+    """Prefill ESt person data from the taxpayer profile."""
+    from finamt.tax.elster import bundesland_kz_from_city
+
+    name = (taxpayer.get("name") or "").strip()
+    first, _, last = name.rpartition(" ")
+    kz = ""
+    for f in ("state", "city"):
+        kz = bundesland_kz_from_city(taxpayer.get(f) or "")
+        if kz:
+            break
+    return {
+        "first_name": first,
+        "last_name": last or name,
+        "street": taxpayer.get("street") or "",
+        "postal_code": taxpayer.get("postcode") or "",
+        "city": taxpayer.get("city") or "",
+        "bundesland_kz": kz,
+    }
+
+
+def _est_load_inputs(db_path, year: int) -> tuple[dict, bool]:
+    """Return ``(inputs_dict, stored)`` for *year*: stored values, else carry-over + profile prefill."""
+    if not db_path.exists():
+        return {}, False
+    with _repo(db_path) as r:
+        stored = r.get_metadata(_EST_INPUTS_KEY) or {}
+        taxpayer = r.get_metadata(_TAXPAYER_KEY) or {}
+    if str(year) in stored:
+        return dict(stored[str(year)]), True
+    base = _est_default_inputs(taxpayer)
+    earlier = [y for y in stored if y.isdigit() and int(y) < year]
+    if earlier:
+        prev = stored[max(earlier, key=int)]
+        base.update({k: prev[k] for k in _EST_PERSON_FIELDS if prev.get(k) not in (None, "")})
+    return base, False
+
+
+def _est_report(db_path, year: int, inputs: dict | None, kleinunternehmer: bool | None = None):
+    """Compute the EÜR profit and the ESt report for *year*."""
+    from finamt.tax.est import ESTInput, generate_est
+
+    receipts: list = []
+    taxpayer: dict = {}
+    if db_path.exists():
+        with _repo(db_path) as repo:
+            taxpayer = repo.get_metadata(_TAXPAYER_KEY) or {}
+            receipts = list(repo.list_all())
+    if kleinunternehmer is None:
+        kleinunternehmer = bool(taxpayer.get("kleinunternehmer"))
+    eur = generate_eur(receipts, year, kleinunternehmer=kleinunternehmer, fx_rate=eur_rate)
+    if inputs is None:
+        inputs, _ = _est_load_inputs(db_path, year)
+    try:
+        est_input = ESTInput.from_dict(inputs)
+    except ArithmeticError as exc:
+        raise ValueError("a numeric field contains a non-numeric value") from exc
+    return eur, generate_est(eur.gewinn, est_input, year)
+
+
+@app.get("/tax/est/inputs", tags=["tax"])
+def get_est_inputs(
+    year: int = Query(..., ge=2000, le=2100),
+    db: str | None = Query(default=None),
+):
+    """Stored ESt inputs for *year* (or profile-based defaults)."""
+    if not _LIB_AVAILABLE:
+        raise HTTPException(status_code=503, detail="finamt library not available")
+    from finamt.tax.est import ESTInput
+
+    layout = _resolve_layout(db)
+    raw, stored = _est_load_inputs(layout.db_path, year)
+    return {"year": year, "stored": stored, "inputs": ESTInput.from_dict(raw).to_dict()}
+
+
+@app.put("/tax/est/inputs", tags=["tax"])
+def put_est_inputs(body: ESTInputsBody, db: str | None = Query(default=None)):
+    """Persist the ESt inputs of one assessment year."""
+    if not _LIB_AVAILABLE:
+        raise HTTPException(status_code=503, detail="finamt library not available")
+    from finamt.tax.est import ESTInput
+
+    layout = _resolve_layout(db)
+    layout.create_dirs()
+    try:
+        clean = ESTInput.from_dict(body.inputs).to_dict()
+    except (ValueError, ArithmeticError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid ESt input: non-numeric value") from exc
+    with _repo(layout.db_path) as r:
+        stored = r.get_metadata(_EST_INPUTS_KEY) or {}
+        stored[str(body.year)] = clean
+        r.set_metadata(_EST_INPUTS_KEY, stored)
+    return {"year": body.year, "stored": True, "inputs": clean}
+
+
+@app.post("/tax/est/calc", tags=["tax"])
+def post_est_calc(body: ESTCalcRequest, db: str | None = Query(default=None)):
+    """Compute the Einkommensteuer preview (EÜR profit + entered inputs)."""
+    if not _LIB_AVAILABLE:
+        raise HTTPException(status_code=503, detail="finamt library not available")
+    from finamt.tax.euer_xml import unsupported_euer
+    from finamt.tax.est_xml import unsupported_sections
+
+    layout = _resolve_layout(db)
+    try:
+        eur, report = _est_report(layout.db_path, body.year, body.inputs)
+    except (ValueError, ArithmeticError) as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid ESt input: {exc}") from exc
+    d = report.to_dict()
+    d["unsupported_sections"] = unsupported_sections(report) + unsupported_euer(
+        eur, report.inputs
+    )
+    d["euer_attached"] = _euer_has_content(eur)
+    d["eur_warnings"] = eur.warnings()
+    return d
+
+
+def _euer_has_content(eur) -> bool:
+    """Whether the Anlage EÜR has any booked line (otherwise no E77 is sent)."""
+    return bool(eur.einnahmen_lines or eur.ausgaben_lines or eur.memo_lines or eur.assets)
+
+
+def _est_elster_context(body: ESTSubmitRequest, layout, with_cert: bool):
+    """Resolve taxpayer-derived ELSTER parameters; returns ``(eur, report, cfg, eric_home)``."""
+    import base64 as _b64
+    import os as _os
+
+    from finamt.tax.elster import ElsterConfig, bundesland_kz_from_city
+
+    db_path = layout.db_path
+    taxpayer: dict = {}
+    misc: dict = {}
+    eric_meta: dict = {}
+    if db_path.exists():
+        with _repo(db_path) as r:
+            taxpayer = r.get_metadata(_TAXPAYER_KEY) or {}
+            misc = r.get_metadata("elster_misc") or {}
+            eric_meta = r.get_metadata("elster_eric_home") or {}
+
+    steuernummer = (
+        body.steuernummer
+        or taxpayer.get("tax_number")
+        or _os.environ.get("FINAMT_ELSTER_STEUERNUMMER", "")
+    )
+    bundesland_kz = body.bundesland_kz
+    if not bundesland_kz:
+        for f in ("state", "city"):
+            bundesland_kz = bundesland_kz_from_city(taxpayer.get(f) or "")
+            if bundesland_kz:
+                break
+    bundesland_kz = bundesland_kz or _os.environ.get("FINAMT_ELSTER_BUNDESLAND_KZ", "")
+    hersteller_id = (
+        body.hersteller_id
+        or misc.get("hersteller_id")
+        or _os.environ.get("FINAMT_ELSTER_HERSTELLER_ID", "")
+        or HERSTELLER_ID
+    )
+
+    cert_path = body.cert_path or _os.environ.get("FINAMT_ELSTER_CERT_PATH", "") or ""
+    cert_password = body.cert_password or _os.environ.get("FINAMT_ELSTER_CERT_PASSWORD", "")
+    eric_home = ""
+    if with_cert:
+        stored_cert = layout.root / "elster_cert.pfx"
+        if body.cert_data_b64:
+            layout.create_dirs()
+            stored_cert.write_bytes(_b64.b64decode(body.cert_data_b64))
+            cert_path = str(stored_cert)
+        if not cert_path and stored_cert.exists():
+            cert_path = str(stored_cert)
+        if not cert_path:
+            raise HTTPException(
+                status_code=400,
+                detail="ELSTER certificate not configured. Upload a .pfx file or set FINAMT_ELSTER_CERT_PATH.",
+            )
+        eric_home = _os.environ.get("FINAMT_ERIC_HOME", "") or eric_meta.get("path") or stored_eric_home() or ""
+        if not eric_home:
+            raise HTTPException(
+                status_code=400,
+                detail="ERiC library path not configured. Run `finamt setup-eric` or set FINAMT_ERIC_HOME.",
+            )
+
+    try:
+        eur, report = _est_report(db_path, body.year, body.inputs)
+    except (ValueError, ArithmeticError) as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid ESt input: {exc}") from exc
+
+    cfg = ElsterConfig(
+        cert_path=cert_path or "/dev/null",
+        cert_password=cert_password,
+        steuernummer=steuernummer,
+        finanzamt_nr=body.finanzamt_nr or _os.environ.get("FINAMT_ELSTER_FINANZAMT_NR", ""),
+        bundesland_kz=bundesland_kz,
+        hersteller_id=hersteller_id,
+        company_name=taxpayer.get("name") or "",
+        street=taxpayer.get("street") or "",
+        house_number="",
+        postal_code=taxpayer.get("postcode") or "",
+        city=taxpayer.get("city") or "",
+    )
+    return eur, report, cfg, eric_home
+
+
+@app.post("/tax/est/xml", tags=["tax"])
+def post_est_xml(body: ESTSubmitRequest, db: str | None = Query(default=None)):
+    """Build the ELSTER XML for preview (``part`` = ``est`` E10 or ``euer`` E77); nothing is sent."""
+    from fastapi.responses import Response
+
+    if not _LIB_AVAILABLE:
+        raise HTTPException(status_code=503, detail="finamt library not available")
+    from finamt.tax.elster import ElsterXMLBuilder
+    from finamt.tax.euer_xml import EUERUnsupportedError
+    from finamt.tax.est_xml import ESTUnsupportedError
+
+    if body.part not in ("est", "euer"):
+        raise HTTPException(status_code=422, detail="part must be 'est' or 'euer'")
+    layout = _resolve_layout(db)
+    eur, report, cfg, _ = _est_elster_context(body, layout, with_cert=False)
+    try:
+        builder = ElsterXMLBuilder(cfg)
+        if body.part == "euer":
+            xml_bytes = builder.build_euer(
+                eur, report.inputs, year=body.year, use_test=body.use_test
+            )
+        else:
+            xml_bytes = builder.build_est(report, year=body.year, use_test=body.use_test)
+    except (ESTUnsupportedError, EUERUnsupportedError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return Response(content=xml_bytes, media_type="text/xml; charset=UTF-8")
+
+
+@app.post("/tax/est/submit", tags=["tax"])
+def post_est_submit(body: ESTSubmitRequest, db: str | None = Query(default=None)):
+    """
+    Validate (``validate_only``) or transmit the Einkommensteuererklärung via ERiC.
+
+    Two ELSTER documents are involved: the Anlage EÜR (E77, ``DatenArt`` ``EUER``)
+    and the ESt itself (E10).  Both are validated first; nothing is sent unless both
+    pass.  Then the EÜR is sent, followed by the ESt (same Steuernummer and year).
+    The EÜR is skipped when no figures were booked for the year.
+
+    Test filings (``use_test=true``) are never recorded.
+    """
+    if not _LIB_AVAILABLE:
+        raise HTTPException(status_code=503, detail="finamt library not available")
+    import datetime as _dt
+
+    from finamt.tax.elster import ElsterEricClient, ElsterXMLBuilder
+
+    layout = _resolve_layout(db)
+    db_path = layout.db_path
+    eur, report, cfg, eric_home = _est_elster_context(body, layout, with_cert=True)
+    with_euer = _euer_has_content(eur)
+
+    client = ElsterEricClient(
+        cfg, eric_home=eric_home, use_test=body.use_test, log_dir=str(layout.root / "eric_logs")
+    )
+
+    def _part(result) -> dict:
+        return {
+            "success": result.success,
+            "telenummer": result.telenummer,
+            "error_code": result.error_code,
+            "error_message": result.error_message,
+        }
+
+    try:
+        # 1. Validate everything first — never send half a return.
+        validations: dict[str, object] = {}
+        if with_euer:
+            validations["euer"] = client.validate_euer(eur, report.inputs, year=body.year)
+        validations["est"] = client.validate_est(report, year=body.year)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    failed = [(k, v) for k, v in validations.items() if not v.success]
+    if failed or body.validate_only:
+        first = failed[0] if failed else None
+        label = {"euer": "Anlage EÜR", "est": "Einkommensteuererklärung"}
+        message = (
+            f"{label[first[0]]}: {first[1].error_message}"
+            if first
+            else "ERiC validation passed — not submitted."
+        )
+        return {
+            "success": not failed,
+            "validate_only": body.validate_only,
+            "message": message,
+            "error_code": first[1].error_code if first else None,
+            "error_message": message if first else None,
+            "use_test": body.use_test,
+            "parts": {k: _part(v) for k, v in validations.items()},
+            "euer_attached": with_euer,
+        }
+
+    # 2. Send: EÜR first, then the ESt.
+    builder = ElsterXMLBuilder(cfg)
+    parts: dict[str, dict] = {}
+    ts = _dt.datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    mode = "test" if body.use_test else "prod"
+
+    def _save(label: str, make) -> str | None:
+        try:
+            layout.submitted_returns_dir.mkdir(parents=True, exist_ok=True)
+            name = f"{label}_{body.year}_{ts}_{mode}.xml"
+            (layout.submitted_returns_dir / name).write_bytes(make())
+            return name
+        except Exception:
+            return None
+
+    def _record(kind: str, result, xml_filename: str | None) -> None:
+        if not db_path.exists() or body.use_test:
+            return
+        with _repo(db_path) as r:
+            records = r.get_metadata("submissions") or []
+            records.append(
+                {
+                    "type": kind,
+                    "year": body.year,
+                    "submitted_at": _dt.datetime.utcnow().isoformat(),
+                    "telenummer": result.telenummer,
+                    "use_test": body.use_test,
+                    "xml_filename": xml_filename,
+                }
+            )
+            r.set_metadata("submissions", records)
+
+    try:
+        if with_euer:
+            res_euer = client.submit_euer(eur, report.inputs, year=body.year)
+            parts["euer"] = _part(res_euer)
+            if res_euer.success:
+                parts["euer"]["xml_filename"] = _save(
+                    "EUER",
+                    lambda: builder.build_euer(
+                        eur, report.inputs, year=body.year, use_test=body.use_test
+                    ),
+                )
+                _record("euer", res_euer, parts["euer"]["xml_filename"])
+            else:
+                return {
+                    "success": False,
+                    "error_code": res_euer.error_code,
+                    "error_message": f"Anlage EÜR: {res_euer.error_message}",
+                    "use_test": body.use_test,
+                    "parts": parts,
+                    "euer_attached": True,
+                }
+
+        res_est = client.submit_est(report, year=body.year)
+        parts["est"] = _part(res_est)
+        if res_est.success:
+            parts["est"]["xml_filename"] = _save(
+                "ESt",
+                lambda: builder.build_est(report, year=body.year, use_test=body.use_test),
+            )
+            _record("est", res_est, parts["est"]["xml_filename"])
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    est_part = parts["est"]
+    error_message = est_part["error_message"]
+    if error_message and parts.get("euer", {}).get("success"):
+        error_message = (
+            f"{error_message} — the Anlage EÜR was already transmitted "
+            f"(Telenummer {parts['euer']['telenummer']}); only the ESt must be re-sent."
+        )
+    return {
+        "success": est_part["success"],
+        "telenummer": est_part["telenummer"],
+        "error_code": est_part["error_code"],
+        "error_message": error_message,
+        "use_test": body.use_test,
+        "xml_filename": est_part.get("xml_filename"),
+        "parts": parts,
+        "euer_attached": with_euer,
+    }
 
 
 # ---------------------------------------------------------------------------

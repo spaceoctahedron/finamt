@@ -9,6 +9,7 @@ import { UStVAPanel } from "./returns/UStVAPanel";
 import { UStPanel } from "./returns/UStPanel";
 import { GewStPanel } from "./returns/GewStPanel";
 import { EURPanel } from "./returns/EURPanel";
+import { ESTPanel } from "./returns/ESTPanel";
 import { KStPanel } from "./returns/KStPanel";
 import { JahresabschlussPanel } from "./returns/JahresabschlussPanel";
 import { ReturnsOverview } from "./returns/ReturnsOverview";
@@ -297,19 +298,10 @@ export default function Dashboard({ receipts, allReceipts, period, taxpayer, els
             key: "eur", label: "E\u00dcR",
             content: <EURPanel embedded allReceipts={allReceipts} period={period} apiBase={apiBase} dbPath={dbPath} taxpayer={taxpayer} onUpdateTaxpayer={onUpdateTaxpayer} />,
           }] : []),
-          ...(isFreelance ? [
-            { key: "est", icon: "mdi:account-cash-outline", label: "ESt" },
-          ] : []).map(({ key, icon, label }) => ({
-            key, label,
-            content: (
-              <div className="p-6 flex flex-col items-center justify-center gap-2 text-center">
-                <Icon icon={icon} className="w-7 h-7 text-black/70" />
-                <span className="text-black/70 text-sm font-black uppercase tracking-wider">{t(`dashboard.tile_${key}_title`)}</span>
-                <span className="text-black text-[10px] font-mono">{t(`dashboard.tile_${key}_sub`)}</span>
-                <span className="text-black text-xs font-mono">{t("dashboard.coming_soon")}</span>
-              </div>
-            ),
-          })),
+          ...(isFreelance ? [{
+            key: "est", label: "ESt",
+            content: <ESTPanel embedded period={period} apiBase={apiBase} dbPath={dbPath} taxpayer={taxpayer} onEditTaxpayer={onEditTaxpayer} elsterSettings={elsterSettings} receiptsVersion={allReceipts} onSubmissionChange={() => setSubmissionTick(n => n + 1)} />,
+          }] : []),
         ]}
       />
     </main>

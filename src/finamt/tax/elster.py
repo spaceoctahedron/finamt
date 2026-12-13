@@ -1152,6 +1152,128 @@ class ElsterXMLBuilder:
 
         return etree.tostring(root, xml_declaration=True, encoding="UTF-8", pretty_print=True)
 
+    # ------------------------------------------------------------------
+    # E10 — Einkommensteuererklärung (annual ESt)
+    # ------------------------------------------------------------------
+
+    def build_est(
+        self,
+        report: "ESTReport",
+        year: int,
+        use_test: bool = True,
+    ) -> bytes:
+        """
+        Build the ELSTER XML envelope for an Einkommensteuererklärung (E10).
+
+        The payload is produced by :func:`finamt.tax.est_xml.build_e10`; see that
+        module for the covered sections.  Raises
+        :class:`~finamt.tax.est_xml.ESTUnsupportedError` when the report holds
+        data that cannot be transmitted yet.
+
+        ⚠  Always validate / test against the ELSTER test environment first.
+        """
+        from .est_xml import build_e10
+
+        return self._build_elster_erklaerung(
+            "ESt",
+            year,
+            use_test,
+            lambda nd, steuernr, cfg: build_e10(
+                nd,
+                report,
+                year,
+                steuernr,
+                fallback_name=cfg.company_name,
+                fallback_street=f"{cfg.street} {cfg.house_number}".strip(),
+                fallback_postal_code=cfg.postal_code,
+                fallback_city=cfg.city,
+            ),
+        )
+
+    def build_euer(
+        self,
+        eur: "EURReport",
+        inputs: "ESTInput",
+        year: int,
+        use_test: bool = True,
+    ) -> bytes:
+        """
+        Build the ELSTER XML envelope for the Anlage EÜR (E77, ``DatenArt`` ``EUER``).
+
+        The EÜR is transmitted separately from the ESt, with the same Steuernummer,
+        Identifikationsnummer and Veranlagungsjahr.  The payload is produced by
+        :func:`finamt.tax.euer_xml.build_e77`; it raises
+        :class:`~finamt.tax.euer_xml.EUERUnsupportedError` for data it cannot send.
+        """
+        from .euer_xml import build_e77
+
+        return self._build_elster_erklaerung(
+            "EUER",
+            year,
+            use_test,
+            lambda nd, steuernr, cfg: build_e77(
+                nd,
+                eur,
+                inputs,
+                year,
+                steuernr,
+                fallback_name=cfg.company_name,
+                fallback_street=f"{cfg.street} {cfg.house_number}".strip(),
+                fallback_postal_code=cfg.postal_code,
+                fallback_city=cfg.city,
+            ),
+        )
+
+    def _build_elster_erklaerung(
+        self,
+        datenart: str,
+        year: int,
+        use_test: bool,
+        fill,
+    ) -> bytes:
+        """Envelope for an ``ElsterErklaerung`` data type; *fill(nd, steuernr, cfg)* adds the payload."""
+        ticket = _make_ticket()
+        steuernr = normalise_steuernummer(self.config.steuernummer, self.config.bundesland_kz)
+        if len(steuernr) != 13:
+            raise ValueError(
+                f"Cannot normalise Steuernummer '{self.config.steuernummer}' to 13 digits. "
+                "Pass bundesland_kz or supply the 13-digit ELSTER form directly."
+            )
+        bund_kz = self.config.bundesland_kz or steuernr[:2]
+        fa_nr = steuernr[:4]
+        cfg = self.config
+
+        def _t(tag: str) -> str:
+            return f"{{{NS}}}{tag}"
+
+        root = etree.Element(_t("Elster"), nsmap={None: NS})
+
+        th = etree.SubElement(root, _t("TransferHeader"), version="11")
+        etree.SubElement(th, _t("Verfahren")).text = "ElsterErklaerung"
+        etree.SubElement(th, _t("DatenArt")).text = datenart
+        etree.SubElement(th, _t("Vorgang")).text = "send-Auth"
+        etree.SubElement(th, _t("TransferTicket")).text = ticket
+        if use_test:
+            etree.SubElement(th, _t("Testmerker")).text = TESTMERKER
+        emp_th = etree.SubElement(th, _t("Empfaenger"), id="L")
+        etree.SubElement(emp_th, _t("Ziel")).text = _bundesland_ziel(bund_kz)
+        etree.SubElement(th, _t("HerstellerID")).text = cfg.hersteller_id
+        etree.SubElement(th, _t("DatenLieferant")).text = steuernr
+        datei = etree.SubElement(th, _t("Datei"))
+        etree.SubElement(datei, _t("Verschluesselung")).text = "CMSEncryptedData"
+        etree.SubElement(datei, _t("Kompression")).text = "GZIP"
+        etree.SubElement(datei, _t("TransportSchluessel"))
+
+        dt = etree.SubElement(root, _t("DatenTeil"))
+        ndb = etree.SubElement(dt, _t("Nutzdatenblock"))
+        ndh = etree.SubElement(ndb, _t("NutzdatenHeader"), version="11")
+        etree.SubElement(ndh, _t("NutzdatenTicket")).text = ticket
+        etree.SubElement(ndh, _t("Empfaenger"), id="F").text = fa_nr
+        nd = etree.SubElement(ndb, _t("Nutzdaten"))
+
+        fill(nd, steuernr, cfg)
+        return etree.tostring(root, xml_declaration=True, encoding="UTF-8", pretty_print=True)
+
 
 # ---------------------------------------------------------------------------
 # Signer
@@ -1682,6 +1804,170 @@ class ElsterEricClient:
         :class:`SubmissionResult` with ``success=True`` and a ``telenummer`` on success.
         """
         return self._run_kst(report, year, send=True)
+
+    # ------------------------------------------------------------------
+    # ESt (Einkommensteuer)
+    # ------------------------------------------------------------------
+
+    def validate_est(self, report: "ESTReport", year: int) -> SubmissionResult:
+        """Validate the ESt E10 XML via ERiC without sending to ELSTER."""
+        return self._run_est(report, year, send=False)
+
+    def submit_est(self, report: "ESTReport", year: int) -> SubmissionResult:
+        """Validate and transmit the Einkommensteuererklärung (E10) to ELSTER via ERiC."""
+        return self._run_est(report, year, send=True)
+
+    def _run_est(self, report: "ESTReport", year: int, send: bool) -> SubmissionResult:
+        blocked = self._not_ready(send)
+        if blocked:
+            return blocked
+
+        try:
+            envelope_xml = ElsterXMLBuilder(self.config).build_est(
+                report, year=year, use_test=self.use_test
+            )
+        except Exception as exc:
+            code = "EST_UNSUPPORTED" if type(exc).__name__ == "ESTUnsupportedError" else "XML_BUILD_ERROR"
+            return SubmissionResult(success=False, error_code=code, error_message=str(exc))
+
+        missing = self._missing_plugin("ESt", year)
+        if missing:
+            return missing
+        return self._run_envelope(envelope_xml, f"ESt_{year}", send)
+
+    # ------------------------------------------------------------------
+    # EUER (Anlage EÜR, sent together with the ESt)
+    # ------------------------------------------------------------------
+
+    def validate_euer(self, eur: "EURReport", inputs: "ESTInput", year: int) -> SubmissionResult:
+        """Validate the Anlage EÜR (E77) via ERiC without sending to ELSTER."""
+        return self._run_euer(eur, inputs, year, send=False)
+
+    def submit_euer(self, eur: "EURReport", inputs: "ESTInput", year: int) -> SubmissionResult:
+        """Validate and transmit the Anlage EÜR (E77) to ELSTER via ERiC."""
+        return self._run_euer(eur, inputs, year, send=True)
+
+    def _run_euer(
+        self, eur: "EURReport", inputs: "ESTInput", year: int, send: bool
+    ) -> SubmissionResult:
+        blocked = self._not_ready(send)
+        if blocked:
+            return blocked
+
+        try:
+            envelope_xml = ElsterXMLBuilder(self.config).build_euer(
+                eur, inputs, year=year, use_test=self.use_test
+            )
+        except Exception as exc:
+            code = (
+                "EUER_UNSUPPORTED"
+                if type(exc).__name__ == "EUERUnsupportedError"
+                else "XML_BUILD_ERROR"
+            )
+            return SubmissionResult(success=False, error_code=code, error_message=str(exc))
+
+        missing = self._missing_plugin("EUER", year)
+        if missing:
+            return missing
+        return self._run_envelope(envelope_xml, f"EUER_{year}", send)
+
+    def _missing_plugin(self, name: str, year: int) -> SubmissionResult | None:
+        """``ERIC_PLUGIN_MISSING`` when the installed ERiC has no ``check<name>_<year>`` plugin."""
+        from pathlib import Path as _Path
+
+        plugin_dir = _Path(str(self.eric_home)) / "plugins"
+        if not plugin_dir.is_dir() or any(plugin_dir.glob(f"*check{name}_{year}.*")):
+            return None
+        supported = sorted(
+            int(p.name.rsplit("_", 1)[1].split(".")[0])
+            for p in plugin_dir.glob(f"*check{name}_[0-9][0-9][0-9][0-9].*")
+        )
+        years = f"{supported[0]}-{supported[-1]}" if supported else "none"
+        return SubmissionResult(
+            success=False,
+            error_code="ERIC_PLUGIN_MISSING",
+            error_message=(
+                f"The installed ERiC has no {name} plugin for assessment year {year} "
+                f"(supported: {years}). Select a supported year, or install a newer "
+                f"ERiC release that includes {name}_{year}."
+            ),
+        )
+
+    def _run_envelope(
+        self, envelope_xml: bytes, datenart_version: str, send: bool
+    ) -> SubmissionResult:
+        """Run a ready-made ELSTER envelope through ERiC (validate, optionally send)."""
+        import contextlib as _contextlib
+        from pathlib import Path as _Path
+
+        from .eric_wrapper import (
+            ERIC_SENDE,
+            ERIC_VALIDIERE,
+            EricBuffer,
+            EricCertificate,
+            EricError,
+            EricSession,
+        )
+
+        flags = ERIC_VALIDIERE
+        if send:
+            flags |= ERIC_SENDE
+        if self.log_dir:
+            _Path(self.log_dir).mkdir(parents=True, exist_ok=True)
+
+        rc: int = 0
+        response_xml: bytes = b""
+        server_xml: bytes = b""
+        eric_text: str = ""
+        try:
+            with EricSession(self.eric_home, log_dir=self.log_dir) as eric:
+                with EricBuffer(eric) as resp_buf, EricBuffer(eric) as srv_buf:
+                    # crypto_params must be NULL for VALIDIERE-only (ERiC 610001027)
+                    _cert_cm = (
+                        EricCertificate(eric, str(self.config.cert_path), self.config.cert_password)
+                        if send
+                        else _contextlib.nullcontext()
+                    )
+                    with _cert_cm as cert:
+                        rc, _th = eric.bearbeite_vorgang(
+                            xml_bytes=envelope_xml,
+                            datenart_version=datenart_version,
+                            flags=flags,
+                            crypto_params=cert.verschluesselungs_parameter if send else None,
+                            response_buffer=resp_buf.handle(),
+                            server_buffer=srv_buf.handle(),
+                        )
+                        response_xml = resp_buf.content()
+                        server_xml = srv_buf.content()
+                        if rc != 0:
+                            eric_text = eric.get_error_text(rc)
+        except EricError as exc:
+            return SubmissionResult(success=False, error_code=str(exc.code), error_message=str(exc))
+        except OSError as exc:
+            return SubmissionResult(
+                success=False,
+                error_code="ERIC_LOAD_ERROR",
+                error_message=f"Could not load ERiC library from {self.eric_home}: {exc}",
+            )
+        except Exception as exc:
+            return SubmissionResult(success=False, error_code="ERIC_ERROR", error_message=str(exc))
+
+        if rc != 0:
+            return SubmissionResult(
+                success=False,
+                error_code=str(rc),
+                error_message=self._extract_eric_error(rc, response_xml, server_xml, eric_text),
+                raw_response=(
+                    (response_xml or b"")
+                    + (b"\n" if response_xml and server_xml else b"")
+                    + (server_xml or b"")
+                ).decode("utf-8", errors="replace"),
+            )
+        return SubmissionResult(
+            success=True,
+            telenummer=self._extract_telenummer(server_xml),
+            raw_response=(server_xml or b"").decode("utf-8", errors="replace"),
+        )
 
     def _run_kst(
         self,
